@@ -519,6 +519,15 @@ void G_CheckForCursorHints(gentity_t *ent)
 		return;
 	}
 
+	// g_classChange in progress: show the progress bar for as long as the activation keeps advancing it
+	if (ent->client->classChangeHintTime && level.time - ent->client->classChangeHintTime < 150)
+	{
+		ps->serverCursorHint    = HINT_UNIFORM;
+		ps->serverCursorHintVal = ent->client->classChangeHintVal;
+
+		return;
+	}
+
 	dist = VectorDistanceSquared(offset, tr->endpos);
 
 	if (zooming)
@@ -549,7 +558,7 @@ void G_CheckForCursorHints(gentity_t *ent)
 		{
 			if (ps->stats[STAT_PLAYER_CLASS] == PC_MEDIC
 			    // reviving downed players
-			    && ((traceEnt->client->ps.pm_type == PM_DEAD && !(traceEnt->client->ps.pm_flags & PMF_LIMBO))
+			    && ((traceEnt->client->ps.pm_type == PM_DEAD && !(traceEnt->client->ps.pm_flags & PMF_LIMBO) && !(traceEnt->client->ps.eFlags & EF_PLAYDEAD))
 			        // optionally healing living players
 			        || (g_syringeHealing.integer == 1
 			            && traceEnt->client->ps.pm_type == PM_NORMAL
@@ -624,6 +633,20 @@ void G_CheckForCursorHints(gentity_t *ent)
 							{
 								hintVal = 255;
 							}
+						}
+					}
+					else if (g_classChange.integer && ent->health > 0
+					         && BODY_TEAM(traceEnt) == ent->client->sess.sessionTeam
+					         && !traceEnt->activator
+					         && BODY_CLASS(traceEnt) != ps->stats[STAT_PLAYER_CLASS])
+					{
+						// class switching with a dead teammate's body, reachable like any other activation
+						hintDist = CH_ACTIVATE_DIST;
+						hintType = HINT_UNIFORM;
+						hintVal  = BODY_VALUE(traceEnt);
+						if (hintVal > 255)
+						{
+							hintVal = 255;
 						}
 					}
 				}
@@ -836,7 +859,9 @@ void G_CheckForCursorHints(gentity_t *ent)
 							weapon = GetWeaponTableData(weapon)->weapEquiv;
 						}
 
-						if (BG_WeaponIsPrimaryForClassAndTeam(ent->client->sess.playerType, ent->client->sess.sessionTeam, weapon) &&
+						// show the "restricted" hint only for weapons this player could otherwise pick up
+						if ((g_unlockWeapons.integer ? BG_WeaponIsPrimaryForAnyClass(weapon) :
+						     BG_WeaponIsPrimaryForClassAndTeam(ent->client->sess.playerType, ent->client->sess.sessionTeam, weapon)) &&
 						    G_IsWeaponDisabled(ent, weapon))
 						{
 							hintType = HINT_RESTRICTED;
@@ -1479,7 +1504,7 @@ void G_InitGame(int levelTime, int randomSeed, int restart, int etLegacyServer, 
 	}
 
 	G_SetupExtensions();
-	trap_DemoSupport("gstats\\sgstats\\sc0\\score\\sc1\\score\\impt\\impt\\imsr\\imsr\\impr\\impr\\impkd0\\impkd\\impkd1\\impkd\\imwa\\imwa\\imws\\imws");
+	trap_DemoSupport("gstats\\sgstats\\sc0\\score\\sc1\\score\\sc2\\score\\impt\\impt\\imsr\\imsr\\impr\\impr\\impkd0\\impkd\\impkd1\\impkd\\imwa\\imwa\\imws\\imws");
 	trap_SnapshotCallbackExt();
 
 	level.time            = levelTime;
@@ -1889,6 +1914,8 @@ void G_InitGame(int levelTime, int randomSeed, int restart, int etLegacyServer, 
 	G_EBS_InitFireteam();
 
 	GeoIP_open(); // GeoIP open/update
+
+	G_Endstats_Init();
 
 #ifdef FEATURE_LUA
 	G_LuaHook_InitGame(levelTime, randomSeed, restart);
@@ -3339,6 +3366,9 @@ void CheckIntermissionExit(void)
 		G_matchInfoDump(EOM_MATCHINFO);
 		fActions |= EOM_MATCHINFO;
 	}
+
+	// end of round awards (g_endstats)
+	G_Endstats_Intermission();
 
 	// empty servers will rotate immediatly except in case of gt mapvote
 	if (level.numConnectedClients)

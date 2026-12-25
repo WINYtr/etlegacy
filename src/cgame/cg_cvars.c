@@ -36,6 +36,7 @@ vmCvar_t cg_bobbing;
 vmCvar_t cg_swingSpeed;
 vmCvar_t cg_shadows;
 vmCvar_t cg_gibs;
+vmCvar_t cg_gibTime;
 vmCvar_t cg_draw2D;
 vmCvar_t cg_drawCrosshair;
 vmCvar_t cg_drawCrosshairFade;
@@ -157,6 +158,7 @@ vmCvar_t cg_autoReload;
 vmCvar_t cg_bloodDamageBlend;
 vmCvar_t cg_bloodFlash;
 vmCvar_t cg_bloodFlashTime;
+vmCvar_t cg_damageKick;
 vmCvar_t cg_bloodForcePuffsForDamage;
 vmCvar_t cg_noAmmoAutoSwitch;
 vmCvar_t cg_printObjectiveInfo;
@@ -264,6 +266,7 @@ vmCvar_t cg_debugPlayerHitboxes;
 vmCvar_t cg_debugBullets;
 
 vmCvar_t cg_scoreboard;
+vmCvar_t cg_sortByKills;
 vmCvar_t cg_disableScoreboards;
 
 vmCvar_t cg_quickchat;
@@ -289,6 +292,7 @@ vmCvar_t cg_customFont1;
 vmCvar_t cg_customFont2;
 
 vmCvar_t cg_drawSpawnpoints;
+vmCvar_t cg_artilleryHints;
 
 vmCvar_t cg_useCvarCrosshair;
 vmCvar_t cg_crosshairSize;
@@ -405,6 +409,7 @@ static cvarTable_t cvarTable[] =
 
 	// more fluid rotations
 	{ &cg_swingSpeed,                         "cg_swingSpeed",                         "0.1",         CVAR_ARCHIVE,                 0 },           // was 0.3 for Q3
+	{ &cg_gibTime,                            "cg_gibTime",                            "20",          CVAR_ARCHIVE,                 0 },           // gib lifetime in seconds
 	{ &cg_bloodTime,                          "cg_bloodTime",                          "120",         CVAR_ARCHIVE,                 0 },
 
 	{ &cg_skybox,                             "cg_skybox",                             "1",           CVAR_ARCHIVE,                 0 },
@@ -475,6 +480,7 @@ static cvarTable_t cvarTable[] =
 	{ &cg_bloodDamageBlend,                   "cg_bloodDamageBlend",                   "0.0",         CVAR_ARCHIVE,                 0 },
 	{ &cg_bloodFlash,                         "cg_bloodFlash",                         "1.0",         CVAR_ARCHIVE,                 0 },
 	{ &cg_bloodFlashTime,                     "cg_bloodFlashTime",                     "1500",        CVAR_ARCHIVE,                 0 },
+	{ &cg_damageKick,                         "cg_damageKick",                         "1",           CVAR_ARCHIVE,                 0 },
 	{ &cg_bloodForcePuffsForDamage,           "cg_bloodForcePuffsForDamage",           "1",           CVAR_ARCHIVE,                 0 },
 	{ &cg_noAmmoAutoSwitch,                   "cg_noAmmoAutoSwitch",                   "1",           CVAR_ARCHIVE,                 0 },
 	{ &cg_printObjectiveInfo,                 "cg_printObjectiveInfo",                 "1",           CVAR_ARCHIVE,                 0 },
@@ -582,6 +588,7 @@ static cvarTable_t cvarTable[] =
 	{ &cg_optimizePrediction,                 "cg_optimizePrediction",                 "1",           CVAR_ARCHIVE,                 0 },           // unlagged optimized prediction
 
 	{ &cg_scoreboard,                         "cg_scoreboard",                         "0",           CVAR_ARCHIVE,                 0 },
+	{ &cg_sortByKills,                        "cg_sortByKills",                        "0",           CVAR_ARCHIVE,                 0 },
 	{ &cg_disableScoreboards,                 "cg_disableScoreboards",                 "0",           CVAR_ARCHIVE,                 0 },
 
 	{ &cg_quickchat,                          "cg_quickchat",                          "0",           CVAR_ARCHIVE,                 0 },
@@ -604,6 +611,7 @@ static cvarTable_t cvarTable[] =
 	{ &cg_drawAirstrikePlanes,                "cg_drawAirstrikePlanes",                "1",           CVAR_ARCHIVE,                 0 },
 
 	{ &cg_drawSpawnpoints,                    "cg_drawSpawnpoints",                    "0",           CVAR_ARCHIVE,                 0 },
+	{ &cg_artilleryHints,                     "cg_artilleryHints",                     "1",           CVAR_ARCHIVE,                 0 },
 
 	{ &cg_useCvarCrosshair,                   "cg_useCvarCrosshair",                   "1",           CVAR_ARCHIVE,                 0 },
 	{ &cg_crosshairSize,                      "cg_crosshairSize",                      "48",          CVAR_ARCHIVE,                 0 },
@@ -853,7 +861,7 @@ void CG_UpdateCvars(void)
 						CG_SetScoreboardViewSelection(cg_scoreboard.integer + 1);
 					}
 				}
-				else if (cv->vmCvar == &cg_scoreboard)
+				else if (cv->vmCvar == &cg_scoreboard || cv->vmCvar == &cg_sortByKills)
 				{
 					qsort(cg.scores, cg.numScores, sizeof(cg.scores[0]), CG_SortScores);
 				}

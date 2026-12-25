@@ -1264,6 +1264,9 @@ typedef struct
 	float teamPingMean[TEAM_NUM_TEAMS];
 	float teamPingSd[TEAM_NUM_TEAMS];
 	score_t scores[MAX_CLIENTS];
+	int kdKills[MAX_CLIENTS];                ///< kills per client, from the server's "kdsc" command
+	int kdDeaths[MAX_CLIENTS];               ///< deaths per client, from the server's "kdsc" command
+	qboolean kdReceived;                     ///< qtrue once the server sent kills/deaths																								 
 	qboolean showScores;
 	qboolean scoreBoardShowing;
 	int scoreFadeTime;
@@ -2268,6 +2271,9 @@ enum
 	FT_SPAWN_POINT_MINOR = BIT(7),
 	FT_HEALTH_TEXT       = BIT(8),
 	FT_MINI_HEALTH_BAR   = BIT(9),
+	FT_RANK_ICON         = BIT(10),
+	FT_RANK_NAME         = BIT(11),
+	FT_RANK_NAME_SHORT   = BIT(12),
 };
 
 /// Locations
@@ -2552,6 +2558,8 @@ typedef struct cgs_s
 	char mapname[MAX_QPATH];
 	char rawmapname[MAX_QPATH];
 	float weaponRestrictions;
+	int dynamiteTime;               ///< dynamite fuse time in ms (from g_dynamiteTime serverinfo, 30000 if not set)
+	qboolean unlockWeapons;         ///< every class can pick up any primary weapon (from g_unlockWeapons serverinfo)
 
 	int voteTime;
 	int voteYes;
@@ -2808,6 +2816,8 @@ typedef struct cgs_s
 	int fixedphysics;
 	int fixedphysicsfps;
 	int pronedelay;
+	int doubleJump;         ///< g_doubleJump: 0 = off, 1 = anytime in the air, 2 = only while moving upwards
+	float djHeight;         ///< g_DJHeight: double jump velocity multiplier
 #ifdef FEATURE_XPSAVE
 	int xpSaveResetValue;
 	int xpSaveResetThreshold;
@@ -3398,6 +3408,7 @@ void CG_DemoBarMouseMoved(void);
 qboolean CG_DrawScoreboard(void);
 qboolean CG_DrawFlag(float x, float y, float size, float fade, int clientNum);
 char *CG_FormatMapBias(float mapProb, team_t team);
+// int SkillNumForClass(int classNum); (CHECK IT)								   
 
 // MAPVOTE
 qboolean CG_FindArenaInfo(const char *filename, const char *mapname, arenaInfo_t *info);

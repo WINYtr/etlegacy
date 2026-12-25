@@ -781,27 +781,161 @@ gclient_t *G_GetPlayerByName(const char *name)
 	return NULL;
 }
 
+#ifdef FEATURE_OMNIBOT
 /**
- * @brief Svcmd_ForceTeam_f
- * @details <code>forceteam \<player\> \<team\></code>
+ * Bots sent to spectator with putteam stay in spectator across map changes and map_restart.
+ * The game module is reloaded on a map change, so the list lives in a cvar (cvars survive map changes).
+ * Cvar values are limited to MAX_CVAR_VALUE_STRING (256), so each bot is stored as a short tag
+ * (8 hex chars of its name-derived guid) instead of the full guid.
  */
-void Svcmd_ForceTeam_f(void)
-{
-	gclient_t *cl;
-	char      str[MAX_TOKEN_CHARS];
-	int       w  = 0;
-	int       w2 = 0;
+#define BOTSPEC_CVAR      "g_botSpecList"
+#define BOTSPEC_TAG_LEN   8
 
-	// find the player
-	trap_Argv(1, str, sizeof(str));
-	cl = ClientForString(str);
-	if (!cl)
+/**
+ * @brief Reads the next space separated tag from the spectator list
+ * @param[in,out] pos position in the list, advanced past the tag
+ * @param[out]    tag buffer of at least BOTSPEC_TAG_LEN + 1 chars
+ * @return qfalse at the end of the list
+ */
+static qboolean G_BotSpecNextTag(const char **pos, char *tag)
+{
+	int len = 0;
+
+	while (**pos == ' ')
+	{
+		(*pos)++;
+	}
+
+	if (!**pos)
+	{
+		return qfalse;
+	}
+
+	while (**pos && **pos != ' ')
+	{
+		if (len < BOTSPEC_TAG_LEN)
+		{
+			tag[len++] = **pos;
+		}
+		(*pos)++;
+	}
+
+	tag[len] = '\0';
+	return qtrue;
+}
+
+/**
+ * @brief Builds the short tag used to identify a bot in the spectator list
+ * @param[in]  cl  bot client
+ * @param[out] tag buffer of at least BOTSPEC_TAG_LEN + 1 chars
+ * @return qfalse if the client has no usable guid
+ */
+static qboolean G_BotSpecTag(const gclient_t *cl, char *tag)
+{
+	// bot guids look like "OMNIBOT" + 25 hex chars (see Bot_MakeNameGuid)
+	if (Q_stricmpn(cl->pers.cl_guid, "OMNIBOT", 7) || strlen(cl->pers.cl_guid) < 7 + BOTSPEC_TAG_LEN)
+	{
+		return qfalse;
+	}
+
+	Q_strncpyz(tag, cl->pers.cl_guid + 7, BOTSPEC_TAG_LEN + 1);
+	return qtrue;
+}
+
+/**
+ * @brief Checks if a bot has to stay in spectator (set with putteam <bot> s)
+ * @param[in] cl
+ * @return qtrue if the bot is on the spectator list
+ */
+qboolean G_BotSpecLocked(const gclient_t *cl)
+{
+	char       tag[BOTSPEC_TAG_LEN + 1];
+	char       tok[BOTSPEC_TAG_LEN + 1];
+	char       list[MAX_CVAR_VALUE_STRING];
+	const char *pos = list;
+
+	if (!G_BotSpecTag(cl, tag))
+	{
+		return qfalse;
+	}
+
+	trap_Cvar_VariableStringBuffer(BOTSPEC_CVAR, list, sizeof(list));
+
+	while (G_BotSpecNextTag(&pos, tok))
+	{
+		if (!Q_stricmp(tok, tag))
+		{
+			return qtrue;
+		}
+	}
+
+	return qfalse;
+}
+
+/**
+ * @brief Adds a bot to / removes a bot from the spectator list
+ * @param[in] cl
+ * @param[in] lock qtrue to keep the bot in spectator, qfalse to release it
+ */
+void G_BotSpecLockSet(const gclient_t *cl, qboolean lock)
+{
+	char       tag[BOTSPEC_TAG_LEN + 1];
+	char       tok[BOTSPEC_TAG_LEN + 1];
+	char       list[MAX_CVAR_VALUE_STRING];
+	char       newList[MAX_CVAR_VALUE_STRING] = { 0 };
+	const char *pos                           = list;
+
+	if (!G_BotSpecTag(cl, tag))
 	{
 		return;
 	}
 
-	// set the team
-	trap_Argv(2, str, sizeof(str));
+	trap_Cvar_VariableStringBuffer(BOTSPEC_CVAR, list, sizeof(list));
+
+	// rebuild the list without this bot
+	while (G_BotSpecNextTag(&pos, tok))
+	{
+		if (Q_stricmp(tok, tag))
+		{
+			if (newList[0])
+			{
+				Q_strcat(newList, sizeof(newList), " ");
+			}
+			Q_strcat(newList, sizeof(newList), tok);
+		}
+	}
+
+	if (lock)
+	{
+		// +1 for the separator, +1 for the terminator
+		if (strlen(newList) + 1 + BOTSPEC_TAG_LEN + 1 > sizeof(newList))
+		{
+			G_Printf("putteam: spectator bot list is full, %s^7 will not stay in spectator after a map change\n", cl->pers.netname);
+		}
+		else
+		{
+			if (newList[0])
+			{
+				Q_strcat(newList, sizeof(newList), " ");
+			}
+			Q_strcat(newList, sizeof(newList), tag);
+		}
+	}
+
+	trap_Cvar_Set(BOTSPEC_CVAR, newList);
+}
+#endif // FEATURE_OMNIBOT
+
+/**
+ * @brief Moves a client to the given team, trying to keep the previous
+ * selected weapons or equivalent ones if no one were selected
+ * @param[in] cl
+ * @param[in] teamStr team string as understood by SetTeam (r/red/axis, b/blue/allies, s/spectator)
+ */
+static void Svcmd_ForceClientTeam(gclient_t *cl, const char *teamStr)
+{
+	int w  = 0;
+	int w2 = 0;
 
 	// "swap" team, try to keep the previous selected weapons or equivalent if no one were selected
 	if (cl->sess.sessionTeam != TEAM_SPECTATOR)
@@ -823,7 +957,846 @@ void Svcmd_ForceTeam_f(void)
 		}
 	}
 
-	SetTeam(&g_entities[cl - level.clients], str, qtrue, w, w2, qtrue);
+	SetTeam(&g_entities[cl - level.clients], teamStr, qtrue, w, w2, qtrue);
+}
+
+/**
+ * @brief Svcmd_ForceTeam_f
+ * @details <code>forceteam \<player\> \<team\></code>
+ */
+void Svcmd_ForceTeam_f(void)
+{
+	gclient_t *cl;
+	char      str[MAX_TOKEN_CHARS];
+
+	// find the player
+	trap_Argv(1, str, sizeof(str));
+	cl = ClientForString(str);
+	if (!cl)
+	{
+		return;
+	}
+
+	// set the team
+	trap_Argv(2, str, sizeof(str));
+
+	Svcmd_ForceClientTeam(cl, str);
+}
+
+/**
+ * @brief Converts a team string used by putteam to a team
+ * @param[in]  str          team string: r (red, axis), b (blue, allies) or s (spectator)
+ * @param[out] setTeamStr   team string as understood by SetTeam
+ * @param[out] teamLabel    team name for the output
+ * @return TEAM_AXIS, TEAM_ALLIES, TEAM_SPECTATOR or TEAM_FREE if the string is not a valid team
+ */
+static team_t Svcmd_TeamForString(const char *str, const char **setTeamStr, const char **teamLabel)
+{
+	if (!Q_stricmp(str, "r") || !Q_stricmp(str, "red") || !Q_stricmp(str, "axis"))
+	{
+		*setTeamStr = "axis";
+		*teamLabel  = "Axis";
+		return TEAM_AXIS;
+	}
+
+	if (!Q_stricmp(str, "b") || !Q_stricmp(str, "blue") || !Q_stricmp(str, "allies"))
+	{
+		*setTeamStr = "allies";
+		*teamLabel  = "Allies";
+		return TEAM_ALLIES;
+	}
+
+	if (!Q_stricmp(str, "s") || !Q_stricmp(str, "spec") || !Q_stricmp(str, "spectator"))
+	{
+		*setTeamStr = "spectator";
+		*teamLabel  = "Spectators";
+		return TEAM_SPECTATOR;
+	}
+
+	return TEAM_FREE;
+}
+
+/**
+ * @brief Svcmd_PutTeam_f
+ * @details <code>putteam \<name|slot\> \<r|b|s\></code>
+ *
+ * Moves a player to the given team: r = red (axis), b = blue (allies), s = spectator.
+ */
+static void Svcmd_PutTeam_f(void)
+{
+	char       name[MAX_TOKEN_CHARS];
+	char       arg[MAX_TOKEN_CHARS];
+	int        pids[MAX_CLIENTS];
+	int        matches, i, argc;
+	team_t     team;
+	const char *teamStr   = NULL;
+	const char *teamLabel = NULL;
+	gclient_t  *cl;
+
+	argc = trap_Argc();
+
+	if (argc < 3)
+	{
+		G_Printf("Usage: putteam <name|slot> <r|b|s>\n");
+		return;
+	}
+
+	// the team is always the last argument
+	trap_Argv(argc - 1, arg, sizeof(arg));
+	team = Svcmd_TeamForString(arg, &teamStr, &teamLabel);
+
+	if (team == TEAM_FREE)
+	{
+		G_Printf("putteam: invalid team '%s', use r (red, axis), b (blue, allies) or s (spectator)\n", arg);
+		return;
+	}
+
+	// the name may contain spaces, so join all the arguments between the command and the team
+	name[0] = '\0';
+	for (i = 1; i < argc - 1; i++)
+	{
+		trap_Argv(i, arg, sizeof(arg));
+
+		if (i > 1)
+		{
+			Q_strcat(name, sizeof(name), " ");
+		}
+
+		Q_strcat(name, sizeof(name), arg);
+	}
+
+	matches = G_ClientNumbersFromString(name, pids);
+	if (matches == 0)
+	{
+		G_Printf("putteam: no player matching '%s' found\n", name);
+		return;
+	}
+
+	if (matches > 1)
+	{
+		G_Printf("putteam: more than one player matching '%s', use the slot number instead:\n", name);
+		for (i = 0; i < matches; i++)
+		{
+			G_Printf("%2i : %s^7\n", pids[i], level.clients[pids[i]].pers.netname);
+		}
+		return;
+	}
+
+	cl = &level.clients[pids[0]];
+
+	if (cl->sess.sessionTeam == team)
+	{
+#ifdef FEATURE_OMNIBOT
+		// bot already in that team (e.g. spectator by itself): still apply the spectator lock
+		if (g_entities[cl - level.clients].r.svFlags & SVF_BOT)
+		{
+			G_BotSpecLockSet(cl, team == TEAM_SPECTATOR ? qtrue : qfalse);
+		}
+#endif
+		G_Printf("putteam: %s^7 is already in %s\n", cl->pers.netname, teamLabel);
+		return;
+	}
+
+	Svcmd_ForceClientTeam(cl, teamStr);
+
+	if (cl->sess.sessionTeam == team)
+	{
+		G_Printf("putteam: %s^7 has been moved to %s\n", cl->pers.netname, teamLabel);
+
+#ifdef FEATURE_OMNIBOT
+		// a bot put into spectator stays there (also after a map change / map_restart),
+		// until it is moved to axis or allies again
+		if (g_entities[cl - level.clients].r.svFlags & SVF_BOT)
+		{
+			G_BotSpecLockSet(cl, team == TEAM_SPECTATOR ? qtrue : qfalse);
+		}
+#endif
+	}
+	else
+	{
+		G_Printf("putteam: could not move %s^7 to %s\n", cl->pers.netname, teamLabel);
+	}
+}
+
+/**
+ * @brief Svcmd_Rename_f
+ * @details <code>rename \<name|slot\> \<new name\></code>
+ *
+ * Renames a player or a bot. Names containing spaces have to be quoted.
+ */
+static void Svcmd_Rename_f(void)
+{
+	char      target[MAX_TOKEN_CHARS];
+	char      newName[MAX_TOKEN_CHARS];
+	char      userinfo[MAX_INFO_STRING];
+	char      oldClientName[MAX_NETNAME];
+	char      oldNetname[MAX_NETNAME];
+	char      prevRenameName[MAX_NETNAME];
+	char      prevRenameOrigName[MAX_NETNAME];
+	int       pids[MAX_CLIENTS];
+	int       matches, i, clientNum;
+	gclient_t *cl;
+
+	if (!G_Is_SV_Running())
+	{
+		G_Printf("Server is not running.\n");
+		return;
+	}
+
+	if (trap_Argc() != 3)
+	{
+		G_Printf("Usage: rename <name|slot> <new name>  (use quotes for names with spaces, e.g. rename \"old name\" \"new name\")\n");
+		return;
+	}
+
+	trap_Argv(1, target, sizeof(target));
+	trap_Argv(2, newName, sizeof(newName));
+
+	// check the new name here, ClientUserinfoChanged() would drop the client for an invalid one
+	if (!newName[0])
+	{
+		G_Printf("rename: the new name must not be empty\n");
+		return;
+	}
+
+	if (strlen(newName) >= MAX_NETNAME)
+	{
+		G_Printf("rename: the new name is too long (max. %i characters)\n", MAX_NETNAME - 1);
+		return;
+	}
+
+	if (strpbrk(newName, "\\;\""))
+	{
+		G_Printf("rename: the new name must not contain the characters \\ ; or \"\n");
+		return;
+	}
+
+	if (!g_extendedNames.integer)
+	{
+		for (i = 0; newName[i]; i++)
+		{
+			if (newName[i] < 32)
+			{
+				G_Printf("rename: the server does not allow extended ASCII characters in names\n");
+				return;
+			}
+		}
+	}
+
+	matches = G_ClientNumbersFromString(target, pids);
+	if (matches == 0)
+	{
+		G_Printf("rename: no player matching '%s' found\n", target);
+		return;
+	}
+
+	if (matches > 1)
+	{
+		G_Printf("rename: more than one player matching '%s', use the slot number instead:\n", target);
+		for (i = 0; i < matches; i++)
+		{
+			G_Printf("%2i : %s^7\n", pids[i], level.clients[pids[i]].pers.netname);
+		}
+		return;
+	}
+
+	clientNum = pids[0];
+	cl        = &level.clients[clientNum];
+
+	if (cl->pers.connected != CON_CONNECTED)
+	{
+		G_Printf("rename: %s^7 is not fully connected yet\n", cl->pers.netname);
+		return;
+	}
+
+	trap_GetUserinfo(clientNum, userinfo, sizeof(userinfo));
+
+	// the name the client itself sends with its userinfo (needed to keep the new name, see ClientUserinfoChanged)
+	if (cl->pers.renameOrigName[0])
+	{
+		Q_strncpyz(oldClientName, cl->pers.renameOrigName, sizeof(oldClientName));
+	}
+	else
+	{
+		Q_strncpyz(oldClientName, Info_ValueForKey(userinfo, "name"), sizeof(oldClientName));
+	}
+
+	Q_strncpyz(oldNetname, cl->pers.netname, sizeof(oldNetname));
+
+	// ClientUserinfoChanged() keeps a forced name as long as the incoming name equals the client's own one (renameOrigName).
+	// Renaming back to that original name would be reverted to the forced name, so the forced name is cleared before
+	// applying the new one. The previous state is kept to be restored if nothing changes.
+	Q_strncpyz(prevRenameName, cl->pers.renameName, sizeof(prevRenameName));
+	Q_strncpyz(prevRenameOrigName, cl->pers.renameOrigName, sizeof(prevRenameOrigName));
+	cl->pers.renameName[0]     = '\0';
+	cl->pers.renameOrigName[0] = '\0';
+
+	Info_SetValueForKey(userinfo, "name", newName);
+	trap_SetUserinfo(clientNum, userinfo);
+
+	// updates netname, the configstring and announces the new name to everyone
+	ClientUserinfoChanged(clientNum);
+
+	// the slot may have been dropped by ClientUserinfoChanged()
+	if (cl->pers.connected != CON_CONNECTED)
+	{
+		return;
+	}
+
+	if (!strcmp(oldNetname, cl->pers.netname))
+	{
+		// nothing changed, keep the forced name that was active before
+		Q_strncpyz(cl->pers.renameName, prevRenameName, sizeof(cl->pers.renameName));
+		Q_strncpyz(cl->pers.renameOrigName, prevRenameOrigName, sizeof(cl->pers.renameOrigName));
+
+		G_Printf("rename: %s^7 was not renamed (the new name results in the same name)\n", oldNetname);
+		return;
+	}
+
+	// the client sends its own name with every userinfo update, so the new name is only forced if it differs from that
+	// name. Renaming back to the client's own name just ends the forced state (both stay empty).
+	if (strcmp(newName, oldClientName))
+	{
+		Q_strncpyz(cl->pers.renameName, newName, sizeof(cl->pers.renameName));
+		Q_strncpyz(cl->pers.renameOrigName, oldClientName, sizeof(cl->pers.renameOrigName));
+	}
+
+	G_LogPrintf("rename: client %i renamed from %s to %s\n", clientNum, oldNetname, cl->pers.netname);
+	G_Printf("rename: %s^7 has been renamed to %s^7\n", oldNetname, cl->pers.netname);
+}
+
+/**
+ * @brief Converts a class string to a player class
+ * @param[in] str class string: s/m/e/f/c or the full class name
+ * @return PC_* value or -1 if the string is not a valid class
+ */
+static int Svcmd_PlayerTypeForString(const char *str)
+{
+	if (!Q_stricmp(str, "s") || !Q_stricmp(str, "soldier"))
+	{
+		return PC_SOLDIER;
+	}
+
+	if (!Q_stricmp(str, "m") || !Q_stricmp(str, "medic"))
+	{
+		return PC_MEDIC;
+	}
+
+	if (!Q_stricmp(str, "e") || !Q_stricmp(str, "engineer"))
+	{
+		return PC_ENGINEER;
+	}
+
+	if (!Q_stricmp(str, "f") || !Q_stricmp(str, "fieldops") || !Q_stricmp(str, "fops"))
+	{
+		return PC_FIELDOPS;
+	}
+
+	if (!Q_stricmp(str, "c") || !Q_stricmp(str, "covertops") || !Q_stricmp(str, "cvops"))
+	{
+		return PC_COVERTOPS;
+	}
+
+	return -1;
+}
+
+/**
+ * @brief Svcmd_PutClass_f
+ * @details <code>putclass \<name|slot\> \<s|m|e|f|c\></code>
+ *
+ * Latches the class of a player, so he spawns with the new class the next time
+ * he respawns. Works for players in any team (including spectators, where only
+ * the latched class is stored and used when the player joins a team). The player
+ * is free to change his class afterwards.
+ */
+static void Svcmd_PutClass_f(void)
+{
+	char             name[MAX_TOKEN_CHARS];
+	char             arg[MAX_TOKEN_CHARS];
+	int              pids[MAX_CLIENTS];
+	int              matches, i, argc, playerType;
+	team_t           team;
+	gclient_t        *cl;
+	gentity_t        *ent;
+	weapon_t         w, w2;
+	bg_playerclass_t *classInfo;
+	static const char *classNames[] = { "Soldier", "Medic", "Engineer", "Field Ops", "Covert Ops" };
+
+	argc = trap_Argc();
+
+	if (argc < 3)
+	{
+		G_Printf("Usage: putclass <name|slot> <s|m|e|f|c>\n");
+		return;
+	}
+
+	// the class is always the last argument
+	trap_Argv(argc - 1, arg, sizeof(arg));
+	playerType = Svcmd_PlayerTypeForString(arg);
+
+	if (playerType < 0)
+	{
+		G_Printf("putclass: invalid class '%s', use s (soldier), m (medic), e (engineer), f (field ops) or c (covert ops)\n", arg);
+		return;
+	}
+
+	// the name may contain spaces, so join all the arguments between the command and the class
+	name[0] = '\0';
+	for (i = 1; i < argc - 1; i++)
+	{
+		trap_Argv(i, arg, sizeof(arg));
+
+		if (i > 1)
+		{
+			Q_strcat(name, sizeof(name), " ");
+		}
+
+		Q_strcat(name, sizeof(name), arg);
+	}
+
+	matches = G_ClientNumbersFromString(name, pids);
+	if (matches == 0)
+	{
+		G_Printf("putclass: no player matching '%s' found\n", name);
+		return;
+	}
+
+	if (matches > 1)
+	{
+		G_Printf("putclass: more than one player matching '%s', use the slot number instead:\n", name);
+		for (i = 0; i < matches; i++)
+		{
+			G_Printf("%2i : %s^7\n", pids[i], level.clients[pids[i]].pers.netname);
+		}
+		return;
+	}
+
+	cl   = &level.clients[pids[0]];
+	ent  = &g_entities[pids[0]];
+	team = cl->sess.sessionTeam;
+
+	if (cl->sess.playerType == playerType && cl->sess.latchPlayerType == playerType)
+	{
+		G_Printf("putclass: %s^7 is already %s\n", cl->pers.netname, classNames[playerType]);
+		return;
+	}
+
+	// the class is applied on the next spawn (see ClientSpawn)
+	cl->sess.latchPlayerType = playerType;
+
+	// spectators have no class weapons, they are chosen when the player joins a team
+	if (team == TEAM_ALLIES || team == TEAM_AXIS)
+	{
+		classInfo = GetPlayerClassesData(team, playerType);
+
+		// default primary weapon of the new class ...
+		w = classInfo->classPrimaryWeapons[0].weapon;
+
+		// ... unless the latched primary weapon is also available for the new class
+		for (i = 0; i < MAX_WEAPS_PER_CLASS && classInfo->classPrimaryWeapons[i].weapon; i++)
+		{
+			if (classInfo->classPrimaryWeapons[i].weapon == cl->sess.latchPlayerWeapon)
+			{
+				w = cl->sess.latchPlayerWeapon;
+				break;
+			}
+		}
+
+		w2 = BG_GetBestSecondaryWeapon(playerType, team, w, cl->sess.skill);
+
+		G_SetClientWeapons(ent, w, w2, qfalse);
+	}
+
+	// send the latched class to the client
+	ClientUserinfoChanged(pids[0]);
+
+#ifdef FEATURE_OMNIBOT
+	// bot scripts would choose another class / weapons again, keep them until the next spawn
+	if (ent->r.svFlags & SVF_BOT)
+	{
+		cl->sess.botLockClass   = qtrue;
+		cl->sess.botLockWeapons = qtrue;
+	}
+#endif
+
+	G_Printf("putclass: %s^7 will spawn as %s\n", cl->pers.netname, classNames[playerType]);
+}
+
+/**
+ * @struct putWeaponAlias_t
+ * @brief Maps the weapon names accepted by putweapon to the weapon of each team
+ */
+typedef struct
+{
+	const char *axisName;       ///< name used for the axis weapon
+	const char *alliesName;     ///< name used for the allies weapon
+	weapon_t axis;              ///< axis weapon
+	weapon_t allies;            ///< allies weapon
+} putWeaponAlias_t;
+
+/**
+ * @var putWeaponAliases
+ * @brief Primary weapons selectable with putweapon, the first entry of a weapon is its displayed name
+ */
+static const putWeaponAlias_t putWeaponAliases[] =
+{
+	{ "mp40",         "thompson",     WP_MP40,         WP_THOMPSON        },
+	{ "mp34",         "sten",         WP_MP34,         WP_STEN            },
+	{ "fg42",         "fg42",         WP_FG42,         WP_FG42            },
+	{ "k43",          "m1",           WP_KAR98,        WP_CARBINE         }, // rifle without scope (engineer)
+	{ "k43s",         "m1s",          WP_K43,          WP_GARAND          }, // rifle with scope (covert ops)
+	{ "mg42",         "browning",     WP_MOBILE_MG42,  WP_MOBILE_BROWNING },
+	{ "flamethrower", "flamethrower", WP_FLAMETHROWER, WP_FLAMETHROWER    },
+	{ "panzerfaust",  "bazooka",      WP_PANZERFAUST,  WP_BAZOOKA         },
+	{ "mortar",       "mortar",       WP_MORTAR2,      WP_MORTAR          },
+	// short names
+	{ "flame",        "flame",        WP_FLAMETHROWER, WP_FLAMETHROWER    },
+	{ "panzer",       "panzer",       WP_PANZERFAUST,  WP_BAZOOKA         },
+	{ NULL,           NULL,           WP_NONE,         WP_NONE            }
+};
+
+/**
+ * @brief Gets the weapon of the given team for a weapon name used by putweapon
+ * @param[in] str  weapon name
+ * @param[in] team TEAM_AXIS or TEAM_ALLIES
+ * @return the weapon or WP_NONE if the name is unknown
+ */
+static weapon_t Svcmd_PutWeaponForString(const char *str, team_t team)
+{
+	const putWeaponAlias_t *alias;
+
+	for (alias = putWeaponAliases; alias->axisName; alias++)
+	{
+		if (!Q_stricmp(str, alias->axisName) || !Q_stricmp(str, alias->alliesName))
+		{
+			return team == TEAM_AXIS ? alias->axis : alias->allies;
+		}
+	}
+
+	return WP_NONE;
+}
+
+/**
+ * @brief Gets the name used by putweapon for a weapon of the given team
+ * @param[in] weapon
+ * @param[in] team TEAM_AXIS or TEAM_ALLIES
+ * @return the name or NULL if the weapon cannot be selected with putweapon
+ */
+static const char *Svcmd_PutWeaponNameForWeapon(weapon_t weapon, team_t team)
+{
+	const putWeaponAlias_t *alias;
+
+	for (alias = putWeaponAliases; alias->axisName; alias++)
+	{
+		if ((team == TEAM_AXIS ? alias->axis : alias->allies) == weapon)
+		{
+			return team == TEAM_AXIS ? alias->axisName : alias->alliesName;
+		}
+	}
+
+	return NULL;
+}
+
+/**
+ * @brief Svcmd_PutWeapon_f
+ * @details <code>putweapon \<name|slot\> \<weapon\></code>
+ *
+ * Latches the primary weapon of a player, so he spawns with it the next time he
+ * respawns. The weapon must be available for the class (the latched one, so a
+ * previous putclass is taken into account) and the team of the player. The same
+ * name can be used for both teams, e.g. mp40 or thompson gives the SMG of the
+ * team of the player. k43 / m1 is the rifle without scope (engineer), k43s / m1s the
+ * rifle with scope (covert ops). The secondary weapon is chosen for the new primary weapon
+ * (BG_GetBestSecondaryWeapon). The player is free to change his weapons afterwards.
+ * Omni-bot scripts cannot change the weapons of a bot until its next spawn.
+ */
+static void Svcmd_PutWeapon_f(void)
+{
+	char             name[MAX_TOKEN_CHARS];
+	char             arg[MAX_TOKEN_CHARS];
+	char             list[MAX_STRING_CHARS];
+	int              pids[MAX_CLIENTS];
+	int              matches, i, argc;
+	team_t           team;
+	gclient_t        *cl;
+	gentity_t        *ent;
+	weapon_t         w, w2;
+	const char       *weaponName;
+	qboolean         valid = qfalse;
+	bg_playerclass_t *classInfo;
+
+	argc = trap_Argc();
+
+	if (argc < 3)
+	{
+		G_Printf("Usage: putweapon <name|slot> <weapon>\n");
+		return;
+	}
+
+	// the weapon is always the last argument
+	trap_Argv(argc - 1, arg, sizeof(arg));
+
+	// check that the weapon name is known (for any team) before looking for the player
+	if (Svcmd_PutWeaponForString(arg, TEAM_AXIS) == WP_NONE)
+	{
+		G_Printf("putweapon: unknown weapon '%s', use mp40/thompson, mp34/sten, fg42, k43/m1 (no scope), k43s/m1s (scoped), mg42/browning, flamethrower, panzerfaust/bazooka or mortar\n", arg);
+		return;
+	}
+
+	// the name may contain spaces, so join all the arguments between the command and the weapon
+	name[0] = '\0';
+	for (i = 1; i < argc - 1; i++)
+	{
+		char part[MAX_TOKEN_CHARS];
+
+		trap_Argv(i, part, sizeof(part));
+
+		if (i > 1)
+		{
+			Q_strcat(name, sizeof(name), " ");
+		}
+
+		Q_strcat(name, sizeof(name), part);
+	}
+
+	matches = G_ClientNumbersFromString(name, pids);
+	if (matches == 0)
+	{
+		G_Printf("putweapon: no player matching '%s' found\n", name);
+		return;
+	}
+
+	if (matches > 1)
+	{
+		G_Printf("putweapon: more than one player matching '%s', use the slot number instead:\n", name);
+		for (i = 0; i < matches; i++)
+		{
+			G_Printf("%2i : %s^7\n", pids[i], level.clients[pids[i]].pers.netname);
+		}
+		return;
+	}
+
+	cl   = &level.clients[pids[0]];
+	ent  = &g_entities[pids[0]];
+	team = cl->sess.sessionTeam;
+
+	// weapons depend on the team, use putteam first for spectators
+	if (team != TEAM_ALLIES && team != TEAM_AXIS)
+	{
+		G_Printf("putweapon: %s^7 is not in a team\n", cl->pers.netname);
+		return;
+	}
+
+	w = Svcmd_PutWeaponForString(arg, team);
+
+	// the weapon has to be available for the class the player will spawn with
+	classInfo = GetPlayerClassesData(team, cl->sess.latchPlayerType);
+
+	for (i = 0; i < MAX_WEAPS_PER_CLASS && classInfo->classPrimaryWeapons[i].weapon; i++)
+	{
+		if (classInfo->classPrimaryWeapons[i].weapon == w)
+		{
+			valid = qtrue;
+			break;
+		}
+	}
+
+	if (!valid)
+	{
+		list[0] = '\0';
+
+		for (i = 0; i < MAX_WEAPS_PER_CLASS && classInfo->classPrimaryWeapons[i].weapon; i++)
+		{
+			weaponName = Svcmd_PutWeaponNameForWeapon(classInfo->classPrimaryWeapons[i].weapon, team);
+
+			if (!weaponName)
+			{
+				continue;
+			}
+
+			if (list[0])
+			{
+				Q_strcat(list, sizeof(list), ", ");
+			}
+
+			Q_strcat(list, sizeof(list), weaponName);
+		}
+
+		G_Printf("putweapon: '%s' is not available for the class %s^7 will spawn with, available weapons: %s\n", arg, cl->pers.netname, list);
+		return;
+	}
+
+	// secondary weapon chosen like the game does for the new primary weapon, e.g. a soldier
+	// with a heavy weapon gets the SMG and not the akimbo pistols (see BG_GetBestSecondaryWeapon)
+	w2 = BG_GetBestSecondaryWeapon(cl->sess.latchPlayerType, team, w, cl->sess.skill);
+
+	if (cl->sess.playerWeapon == w && cl->sess.latchPlayerWeapon == w &&
+	    cl->sess.playerWeapon2 == w2 && cl->sess.latchPlayerWeapon2 == w2)
+	{
+		G_Printf("putweapon: %s^7 already has %s\n", cl->pers.netname, GetWeaponTableData(w)->desc);
+		return;
+	}
+
+	// heavy weapon / riflenade restrictions are still enforced on spawn
+	if (G_IsWeaponDisabled(ent, w))
+	{
+		G_Printf("putweapon: %s is currently restricted in this team, %s^7 keeps the weapon\n", GetWeaponTableData(w)->desc, cl->pers.netname);
+		return;
+	}
+
+	// the weapons are applied on the next spawn (see ClientSpawn)
+	G_SetClientWeapons(ent, w, w2, qfalse);
+
+	// send the latched weapons to the client
+	ClientUserinfoChanged(pids[0]);
+
+#ifdef FEATURE_OMNIBOT
+	// bot scripts would choose other weapons again, keep them until the next spawn
+	if (ent->r.svFlags & SVF_BOT)
+	{
+		cl->sess.botLockWeapons = qtrue;
+	}
+#endif
+
+	G_Printf("putweapon: %s^7 will spawn with %s + %s\n", cl->pers.netname, GetWeaponTableData(w)->desc, GetWeaponTableData(w2)->desc);
+}
+
+/**
+ * @brief Svcmd_BotLock_f
+ * @details <code>botlock \<name|slot|all\> [on|off]</code>
+ *
+ * Locks the class and the weapons of a bot, so the Omni-bot scripts cannot change them
+ * until the lock is removed with <code>botlock \<name|slot|all\> off</code>.
+ * The bot keeps the class and weapons that are latched at the moment (use putclass and
+ * putweapon to set them, they still work while the bot is locked). The lock is lost when
+ * the bot leaves the server (e.g. map change). Without on/off the state is shown.
+ */
+static void Svcmd_BotLock_f(void)
+{
+#ifdef FEATURE_OMNIBOT
+	char      name[MAX_TOKEN_CHARS];
+	char      arg[MAX_TOKEN_CHARS];
+	int       pids[MAX_CLIENTS];
+	int       matches = 0;
+	int       i, argc;
+	int       setLock = -1;     // -1 = only show the state
+	gentity_t *ent;
+	gclient_t *cl;
+
+	argc = trap_Argc();
+
+	if (argc < 2)
+	{
+		G_Printf("Usage: botlock <name|slot|all> [on|off]\n");
+		return;
+	}
+
+	// optional on/off as the last argument
+	if (argc >= 3)
+	{
+		trap_Argv(argc - 1, arg, sizeof(arg));
+
+		if (!Q_stricmp(arg, "on"))
+		{
+			setLock = 1;
+		}
+		else if (!Q_stricmp(arg, "off"))
+		{
+			setLock = 0;
+		}
+		else
+		{
+			G_Printf("Usage: botlock <name|slot|all> [on|off]\n");
+			return;
+		}
+	}
+
+	// the name may contain spaces, so join the arguments between the command and on/off
+	name[0] = '\0';
+	for (i = 1; i < (setLock >= 0 ? argc - 1 : argc); i++)
+	{
+		trap_Argv(i, arg, sizeof(arg));
+
+		if (i > 1)
+		{
+			Q_strcat(name, sizeof(name), " ");
+		}
+
+		Q_strcat(name, sizeof(name), arg);
+	}
+
+	if (!Q_stricmp(name, "all"))
+	{
+		for (i = 0; i < level.maxclients; i++)
+		{
+			ent = &g_entities[i];
+
+			if (ent->inuse && ent->client && ent->client->pers.connected == CON_CONNECTED && (ent->r.svFlags & SVF_BOT))
+			{
+				pids[matches++] = i;
+			}
+		}
+
+		if (matches == 0)
+		{
+			G_Printf("botlock: there are no bots on the server\n");
+			return;
+		}
+	}
+	else
+	{
+		matches = G_ClientNumbersFromString(name, pids);
+
+		if (matches == 0)
+		{
+			G_Printf("botlock: no player matching '%s' found\n", name);
+			return;
+		}
+
+		if (matches > 1)
+		{
+			G_Printf("botlock: more than one player matching '%s', use the slot number instead:\n", name);
+			for (i = 0; i < matches; i++)
+			{
+				G_Printf("%2i : %s^7\n", pids[i], level.clients[pids[i]].pers.netname);
+			}
+			return;
+		}
+
+		if (!(g_entities[pids[0]].r.svFlags & SVF_BOT))
+		{
+			G_Printf("botlock: %s^7 is not a bot\n", level.clients[pids[0]].pers.netname);
+			return;
+		}
+	}
+
+	for (i = 0; i < matches; i++)
+	{
+		cl = &level.clients[pids[i]];
+
+		if (setLock >= 0)
+		{
+			cl->sess.botLockClass   = setLock ? qtrue : qfalse;
+			cl->sess.botLockWeapons = setLock ? qtrue : qfalse;
+			cl->sess.botLockPersist = setLock ? qtrue : qfalse;
+		}
+
+		if (cl->sess.botLockPersist)
+		{
+			G_Printf("botlock: %s^7 is locked (class and weapons are kept until botlock off)\n", cl->pers.netname);
+		}
+		else if (cl->sess.botLockClass || cl->sess.botLockWeapons)
+		{
+			G_Printf("botlock: %s^7 is locked until the next spawn\n", cl->pers.netname);
+		}
+		else
+		{
+			G_Printf("botlock: %s^7 is not locked\n", cl->pers.netname);
+		}
+	}
+#else
+	G_Printf("botlock: Omni-bot support is not enabled in this build\n");
+#endif
 }
 
 /**
@@ -1892,6 +2865,7 @@ static void Svcmd_Kick_f(void)
 	char      sTimeout[MAX_TOKEN_CHARS];
 	char      name[MAX_NAME_LENGTH];
 	int       cnum;
+	qboolean  isKickAll = qfalse;
 
 	// make sure server is running
 	if (!G_Is_SV_Running())
@@ -1902,15 +2876,24 @@ static void Svcmd_Kick_f(void)
 
 	if (trap_Argc() < 2 || trap_Argc() > 3)
 	{
-		G_Printf("Usage: kick <player name> [timeout]\n");
+		G_Printf("Usage: kick <player name|slot|all> [timeout]\n");
 		return;
 	}
 
 	trap_Argv(1, name, sizeof(name));
 
-	cnum = G_ClientNumberFromString(NULL, name);
-
-	cl = (cnum == -1 ? NULL : &level.clients[cnum]);
+	// "all" has to be checked before the name lookup: G_ClientNumberFromString() matches partial names,
+	// so a single player/bot with "all" in its name would be taken as the only target of "kick all"
+	if (!Q_stricmp(name, "all"))
+	{
+		isKickAll = qtrue;
+		cl        = NULL;
+	}
+	else
+	{
+		cnum = G_ClientNumberFromString(NULL, name);
+		cl   = (cnum == -1 ? NULL : &level.clients[cnum]);
+	}
 
 	if (trap_Argc() == 3)
 	{
@@ -1924,65 +2907,109 @@ static void Svcmd_Kick_f(void)
 
 	if (!cl)
 	{
-		if (!Q_stricmp(name, "all"))
+		if (isKickAll)
 		{
-			int i;
+			int      i;
+			int      clientTimeout;
+			int      numBots    = 0;
+			int      numPlayers = 0;
+			qboolean isBot;
 
-			for (i = 0, cl = level.clients; i < level.numConnectedClients; i++, cl++)
+			// go through all the slots, level.numConnectedClients changes while clients are dropped
+			for (i = 0, cl = level.clients; i < level.maxclients; i++, cl++)
 			{
-				// dont kick localclients ...
-				if (cl->pers.localClient)
+				if (cl->pers.connected == CON_DISCONNECTED)
 				{
 					continue;
 				}
 
-				if (timeout != -1)
+				// the demo stats bot is not a real bot and is handled by the demo recording itself
+				if (level.demoClientBotNum && i == level.demoClientBotNum)
+				{
+					continue;
+				}
+
+				isBot         = (g_entities[i].r.svFlags & SVF_BOT) ? qtrue : qfalse;
+				clientTimeout = timeout;
+
+				// dont kick the host / local players ... but bots are flagged as localclients (g_protect), so kick them too
+				// note: with g_protect LOCALHOST_REF only bots are flagged as localclients, so check the ip of the player too
+				if (!isBot && (cl->pers.localClient || !strcmp(cl->pers.client_ip, "localhost")))
+				{
+					continue;
+				}
+
+				if (isBot)
+				{
+					numBots++;
+#ifdef FEATURE_OMNIBOT
+					// a kicked bot is no longer kept in spectator (putteam <bot> s)
+					G_BotSpecLockSet(cl, qfalse);
+#endif
+				}
+				else
+				{
+					numPlayers++;
+				}
+
+				if (clientTimeout != -1)
 				{
 					// use engine banning system, mods may choose to use their own banlist
 					if (USE_ENGINE_BANLIST)
 					{
-
 						// kick but dont ban bots, they arent that lame
-						if ((g_entities[cl - level.clients].r.svFlags & SVF_BOT))
+						if (isBot)
 						{
-							timeout = 0;
+							clientTimeout = 0;
 						}
 
-						trap_DropClient(cl - level.clients, "player kicked", timeout);
+						trap_DropClient(i, "player kicked", clientTimeout);
 					}
 					else
 					{
-						trap_DropClient(cl - level.clients, "player kicked", 0);
+						char *ip;
+						char userinfo[MAX_INFO_STRING];
+
+						// get the ip before the client is dropped
+						trap_GetUserinfo(i, userinfo, sizeof(userinfo));
+						ip = Info_ValueForKey(userinfo, "ip");
+
+						trap_DropClient(i, "player kicked", 0);
 
 						// kick but dont ban bots, they arent that lame
-						if (!(g_entities[cl - level.clients].r.svFlags & SVF_BOT))
+						if (!isBot)
 						{
-							char *ip;
-							char userinfo[MAX_INFO_STRING];
-
-							trap_GetUserinfo(cl - level.clients, userinfo, sizeof(userinfo));
-							ip = Info_ValueForKey(userinfo, "ip");
 							AddIPBan(ip);
 						}
 					}
 				}
 				else
 				{
-					trap_DropClient(cl - level.clients, "player kicked", 0);
+					trap_DropClient(i, "player kicked", 0);
 				}
 			}
+
+			G_Printf("kick all: %i bot(s) and %i player(s) kicked\n", numBots, numPlayers);
 		}
 
 		return;
 	}
 	else
 	{
-		// dont kick localclients ...
-		if (cl->pers.localClient)
+		// dont kick localclients ... but bots are flagged as localclients (g_protect), so allow them
+		if (cl->pers.localClient && !(g_entities[cl - level.clients].r.svFlags & SVF_BOT))
 		{
 			G_Printf("Cannot kick host player\n");
 			return;
 		}
+
+#ifdef FEATURE_OMNIBOT
+		// a kicked bot is no longer kept in spectator (putteam <bot> s)
+		if (g_entities[cl - level.clients].r.svFlags & SVF_BOT)
+		{
+			G_BotSpecLockSet(cl, qfalse);
+		}
+#endif
 
 		if (timeout != -1)
 		{
@@ -2560,9 +3587,9 @@ void Svcmd_Qsay_f(void)
  */
 static void Svcmd_PassVote_f(void)
 {
-	level.voteInfo.votePassed        = 1;
+	level.voteInfo.votePassed = 1;
 	level.teamVoteInfo[0].votePassed = 1;
-	level.teamVoteInfo[1].votePassed = 1;
+	level.teamVoteInfo[1].votePassed = 1;									  
 }
 
 /**
@@ -2570,9 +3597,92 @@ static void Svcmd_PassVote_f(void)
  */
 static void Svcmd_CancelVote_f(void)
 {
-	level.voteInfo.voteCanceled        = 1;
+	level.voteInfo.voteCanceled = 1;
 	level.teamVoteInfo[0].voteCanceled = 1;
-	level.teamVoteInfo[1].voteCanceled = 1;
+	level.teamVoteInfo[1].voteCanceled = 1;										
+}
+
+/**
+ * @brief Svcmd_PlayDead_f
+ * @details <code>setplaydead \<name|slot\></code>
+ *
+ * Toggles playing dead (g_playDead) for a player or a bot, mainly to test it with bots.
+ * Named differently from the client command "playdead" on purpose: a server console command is
+ * checked before the command is forwarded to the server, so the same name would hijack the
+ * player's own \playdead when the server runs in the same process as the client.
+ */
+static void Svcmd_PlayDead_f(void)
+{
+	char      name[MAX_TOKEN_CHARS];
+	char      arg[MAX_TOKEN_CHARS];
+	int       pids[MAX_CLIENTS];
+	int       matches, i, argc;
+	gentity_t *ent;
+	qboolean  before;
+
+	argc = trap_Argc();
+
+	if (argc < 2)
+	{
+		G_Printf("Usage: setplaydead <name|slot>\n");
+		return;
+	}
+
+	if (!g_playDead.integer)
+	{
+		G_Printf("setplaydead: g_playDead is disabled\n");
+		return;
+	}
+
+	// the name may contain spaces, so join all the arguments
+	name[0] = '\0';
+	for (i = 1; i < argc; i++)
+	{
+		trap_Argv(i, arg, sizeof(arg));
+
+		if (i > 1)
+		{
+			Q_strcat(name, sizeof(name), " ");
+		}
+
+		Q_strcat(name, sizeof(name), arg);
+	}
+
+	matches = G_ClientNumbersFromString(name, pids);
+	if (matches == 0)
+	{
+		G_Printf("setplaydead: no player matching '%s' found\n", name);
+		return;
+	}
+
+	if (matches > 1)
+	{
+		G_Printf("setplaydead: more than one player matching '%s', use the slot number instead:\n", name);
+		for (i = 0; i < matches; i++)
+		{
+			G_Printf("%2i : %s^7\n", pids[i], level.clients[pids[i]].pers.netname);
+		}
+		return;
+	}
+
+	ent = &g_entities[pids[0]];
+
+	if (!ent->client)
+	{
+		return;
+	}
+
+	before = (ent->client->ps.eFlags & EF_PLAYDEAD) ? qtrue : qfalse;
+
+	Cmd_PlayDead_f(ent, 0, 0);
+
+	if (((ent->client->ps.eFlags & EF_PLAYDEAD) ? qtrue : qfalse) == before)
+	{
+		G_Printf("setplaydead: %s^7 can't toggle right now (dead, in limbo, spectator, moving in air or busy)\n", ent->client->pers.netname);
+		return;
+	}
+
+	G_Printf("setplaydead: %s^7 is %s\n", ent->client->pers.netname, before ? "up again" : "playing dead");
 }
 
 /**
@@ -2584,6 +3694,12 @@ static consoleCommandTable_t consoleCommandTable[] =
 	{ "entitylist",                 Svcmd_EntityList_f            },
 	{ "csinfo",                     Svcmd_CSInfo_f                },
 	{ "forceteam",                  Svcmd_ForceTeam_f             },
+	{ "putteam",                    Svcmd_PutTeam_f               },
+	{ "rename",                     Svcmd_Rename_f                },
+	{ "putclass",                   Svcmd_PutClass_f              },
+	{ "putweapon",                  Svcmd_PutWeapon_f             },
+	{ "setplaydead",                Svcmd_PlayDead_f              },
+	{ "botlock",                    Svcmd_BotLock_f               },
 	{ "game_memory",                Svcmd_GameMem_f               },
 	{ "addip",                      Svcmd_AddIP_f                 },
 	{ "removeip",                   Svcmd_RemoveIP_f              },

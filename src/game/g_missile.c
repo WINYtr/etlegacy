@@ -1626,6 +1626,13 @@ qboolean sEntWillTriggerMine(gentity_t *ent, gentity_t *mine)
 	{
 		vec3_t dist;
 
+		// g_friendlyMines 1: friendly players (human or bot) never trigger their own team's mines.
+		// sessionTeam is the real team, so disguised enemy covert ops still trigger them
+		if (g_friendlyMines.integer && ent->client->sess.sessionTeam == mine->s.teamNum)
+		{
+			return qfalse;
+		}
+
 		VectorSubtract(mine->r.currentOrigin, ent->r.currentOrigin, dist);
 		// have to be within the trigger distance AND on the ground -- if we jump over a mine, we don't set it off
 		//      (or if we fly by after setting one off)
@@ -1835,6 +1842,123 @@ qboolean G_LandmineSnapshotCallback(int entityNum, int clientNum)
 }
 
 /**
+ * @brief G_DamageableWeaponDie - a shot grenade / canister / marker explodes on the next frame
+ * @param[in,out] self
+ */
+static void G_DamageableWeaponDie(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, meansOfDeath_t mod)
+{
+	(void)inflictor;
+	(void)attacker;
+	(void)damage;
+	(void)mod;
+
+	self->free       = NULL;
+	self->r.contents = CONTENTS_CORPSE;
+	self->nextthink  = level.time + 1;
+	self->think      = G_ExplodeMissile;
+}
+
+/**
+ * @brief G_DamageableSatchelDie - a shot satchel explodes and its owner gets the charge back
+ * @param[in,out] self
+ */
+static void G_DamageableSatchelDie(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, meansOfDeath_t mod)
+{
+	gentity_t *owner;
+
+	(void)inflictor;
+	(void)attacker;
+	(void)damage;
+	(void)mod;
+
+	if (self->s.eType != ET_MISSILE)
+	{
+		return;
+	}
+
+	self->free       = NULL;
+	self->r.contents = CONTENTS_CORPSE;
+	self->nextthink  = level.time + 1;
+	self->think      = G_ExplodeMissile;
+
+	if (self->s.clientNum < 0 || self->s.clientNum >= MAX_CLIENTS)
+	{
+		return;
+	}
+
+	owner = &g_entities[self->s.clientNum];
+
+	if (!owner->client)
+	{
+		return;
+	}
+
+	owner->client->ps.ammo[WP_SATCHEL_DET]     = 0;
+	owner->client->ps.ammoclip[WP_SATCHEL_DET] = 0;
+	owner->client->ps.ammoclip[WP_SATCHEL]     = 1;
+
+	if (owner->client->ps.weapon == WP_SATCHEL_DET)
+	{
+		G_AddEvent(owner, EV_NOAMMO, 0);
+	}
+}
+
+/**
+ * @brief G_ConfigureWeaponDamage - makes freshly thrown weapons shootable depending on g_damageweapons
+ * @details 1 = hand grenades, 2 = satchel charges, 4 = airstrike markers, 8 = smoke canisters
+ * @param[in,out] bolt
+ * @param[in] weapon
+ */
+static void G_ConfigureWeaponDamage(gentity_t *bolt, int weapon)
+{
+	int flags = g_damageweapons.integer;
+
+	switch (weapon)
+	{
+	case WP_GRENADE_LAUNCHER:
+	case WP_GRENADE_PINEAPPLE:
+		if (!(flags & 1))
+		{
+			return;
+		}
+		break;
+	case WP_SMOKE_MARKER:
+		if (!(flags & 4))
+		{
+			return;
+		}
+		break;
+	case WP_SMOKE_BOMB:
+		if (!(flags & 8))
+		{
+			return;
+		}
+		break;
+	case WP_SATCHEL:
+		if (!(flags & 2))
+		{
+			return;
+		}
+
+		bolt->health     = 40;
+		bolt->takedamage = qtrue;
+		bolt->r.contents = CONTENTS_CORPSE;
+		bolt->die        = G_DamageableSatchelDie;
+		return;
+	default:
+		return;
+	}
+
+	// small canister shaped hitbox
+	bolt->health     = 40;
+	bolt->takedamage = qtrue;
+	bolt->r.contents = CONTENTS_CORPSE;
+	VectorSet(bolt->r.mins, -4, -4, 0);
+	VectorSet(bolt->r.maxs, 4, 4, 6);
+	bolt->die = G_DamageableWeaponDie;
+}
+
+/**
  * @brief fire_missile
  * @param[in] self
  * @param[in] start
@@ -1854,6 +1978,8 @@ gentity_t *fire_missile(gentity_t *self, vec3_t start, vec3_t dir, int weapon)
 	                         self->s.number, self->client ? self->client->sess.sessionTeam : self->s.teamNum, // store team so we can generate red or blue smoke
 	                         self->client ? self->client->ps.clientNum : self->s.clientNum,
 	                         self, start, dir);
+
+	G_ConfigureWeaponDamage(bolt, weapon);
 
 	// no self->client for shooter_grenade's
 	// if grenade time left, add it to next think and reset it, else add default value

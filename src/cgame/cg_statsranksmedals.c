@@ -146,6 +146,106 @@ rankicon_t rankicons[NUM_EXPERIENCE_LEVELS][2][2] =
 			{ 0, "models/players/temperate/common/xrank11", 128, 128 }
 		},
 	},
+	{
+		{
+			{ 0, "gfx/hud/ranks/arank12",                   128, 128 },
+			{ 0, "models/players/temperate/common/arank12", 128, 128 }
+		},
+		{
+			{ 0, "gfx/hud/ranks/xrank12",                   128, 128 },
+			{ 0, "models/players/temperate/common/xrank12", 128, 128 }
+		},
+	},
+	{
+		{
+			{ 0, "gfx/hud/ranks/arank13",                   128, 128 },
+			{ 0, "models/players/temperate/common/arank13", 128, 128 }
+		},
+		{
+			{ 0, "gfx/hud/ranks/xrank13",                   128, 128 },
+			{ 0, "models/players/temperate/common/xrank13", 128, 128 }
+		},
+	},
+	{
+		{
+			{ 0, "gfx/hud/ranks/arank14",                   128, 128 },
+			{ 0, "models/players/temperate/common/arank14", 128, 128 }
+		},
+		{
+			{ 0, "gfx/hud/ranks/xrank14",                   128, 128 },
+			{ 0, "models/players/temperate/common/xrank14", 128, 128 }
+		},
+	},
+	{
+		{
+			{ 0, "gfx/hud/ranks/arank15",                   128, 128 },
+			{ 0, "models/players/temperate/common/arank15", 128, 128 }
+		},
+		{
+			{ 0, "gfx/hud/ranks/xrank15",                   128, 128 },
+			{ 0, "models/players/temperate/common/xrank15", 128, 128 }
+		},
+	},
+	{
+		{
+			{ 0, "gfx/hud/ranks/arank16",                   128, 128 },
+			{ 0, "models/players/temperate/common/arank16", 128, 128 }
+		},
+		{
+			{ 0, "gfx/hud/ranks/xrank16",                   128, 128 },
+			{ 0, "models/players/temperate/common/xrank16", 128, 128 }
+		},
+	},
+	{
+		{
+			{ 0, "gfx/hud/ranks/arank17",                   128, 128 },
+			{ 0, "models/players/temperate/common/arank17", 128, 128 }
+		},
+		{
+			{ 0, "gfx/hud/ranks/xrank17",                   128, 128 },
+			{ 0, "models/players/temperate/common/xrank17", 128, 128 }
+		},
+	},
+	{
+		{
+			{ 0, "gfx/hud/ranks/arank18",                   128, 128 },
+			{ 0, "models/players/temperate/common/arank18", 128, 128 }
+		},
+		{
+			{ 0, "gfx/hud/ranks/xrank18",                   128, 128 },
+			{ 0, "models/players/temperate/common/xrank18", 128, 128 }
+		},
+	},
+	{
+		{
+			{ 0, "gfx/hud/ranks/arank19",                   128, 128 },
+			{ 0, "models/players/temperate/common/arank19", 128, 128 }
+		},
+		{
+			{ 0, "gfx/hud/ranks/xrank19",                   128, 128 },
+			{ 0, "models/players/temperate/common/xrank19", 128, 128 }
+		},
+	},
+	{
+		{
+			{ 0, "gfx/hud/ranks/arank20",                   128, 128 },
+			{ 0, "models/players/temperate/common/arank20", 128, 128 }
+		},
+		{
+			{ 0, "gfx/hud/ranks/xrank20",                   128, 128 },
+			{ 0, "models/players/temperate/common/xrank20", 128, 128 }
+		},
+	},
+	{
+		{
+			{ 0, "gfx/hud/ranks/arank21",                   128, 128 },
+			{ 0, "models/players/temperate/common/arank21", 128, 128 }
+		},
+		{
+			{ 0, "gfx/hud/ranks/xrank21",                   128, 128 },
+			{ 0, "models/players/temperate/common/xrank21", 128, 128 }
+		},
+	},
 };
 
 /**

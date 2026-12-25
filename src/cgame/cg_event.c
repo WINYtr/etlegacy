@@ -2672,6 +2672,13 @@ void CG_EntityEvent(centity_t *cent, vec3_t position)
 		vec3_t    dir;
 		centity_t *bodyCent = &cg_entities[es->otherEntityNum];
 
+		// The local player's body is drawn through cg.predictedPlayerEntity, so
+		// cg_entities[] holds no body model (and no tags) to spawn gibs from.
+		if (es->otherEntityNum == cg.snap->ps.clientNum)
+		{
+			bodyCent = &cg.predictedPlayerEntity;
+		}
+
 		trap_S_StartSound(es->pos.trBase, -1, CHAN_AUTO, cgs.media.gibSound);
 		ByteToDir(es->eventParm, dir);
 		// EV_GIB_PLAYER reuses the weapon byte as a 0/1 heavy-direct gib flag.

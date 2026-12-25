@@ -69,6 +69,26 @@ int QDECL CG_SortScores(const void *a, const void *b)
 	const score_t *sa = (const score_t *)a;
 	const score_t *sb = (const score_t *)b;
 
+	// cg_sortByKills: sort by kills (most first) in every scoreboard view (XP, SR and medals).
+	// Fewer deaths wins on equal kills, if that is a tie too, the usual
+	// sorting of the current view below decides.
+	// Needs the kills/deaths sent by the server, otherwise use the default sorting.
+	if (cg_sortByKills.integer && cg.kdReceived)
+	{
+		const int killsA = cg.kdKills[sa->client];
+		const int killsB = cg.kdKills[sb->client];
+
+		if (killsA != killsB)
+		{
+			return (killsA < killsB) ? 1 : -1;
+		}
+
+		if (cg.kdDeaths[sa->client] != cg.kdDeaths[sb->client])
+		{
+			return (cg.kdDeaths[sa->client] > cg.kdDeaths[sb->client]) ? 1 : -1;
+		}
+	}
+
 	switch (cg_scoreboard.integer)
 	{
 	case SCOREBOARD_SR:
@@ -125,7 +145,7 @@ int QDECL CG_SortScores(const void *a, const void *b)
 	return 0;
 }
 
-/**
+/**					   
  * @brief CG_ParseScore
  * @param[in] team
  * @note NOTE: team doesnt actually signify team
@@ -135,10 +155,15 @@ static void CG_ParseScore(team_t team)
 	int i, j, powerups;
 	int numScores;
 	int offset;
+	int stride = 7; ///< values per client in the score command
+	qboolean hasKD;
 
 	if (team == TEAM_AXIS)
 	{
 		cg.numScores = 0;
+
+		// kills/deaths are only valid if the server sends them
+		cg.kdReceived = qfalse;
 
 		cg.teamScores[0] = Q_atoi(CG_Argv(1));
 		cg.teamScores[1] = Q_atoi(CG_Argv(2));
@@ -152,21 +177,36 @@ static void CG_ParseScore(team_t team)
 
 	numScores = Q_atoi(CG_Argv(offset - 1));
 
+	// servers with scoreboard K/D support append kills and deaths
+	// to every client entry (9 values instead of 7)
+	hasKD = (numScores > 0 && (trap_Argc() - offset) >= numScores * 9) ? qtrue : qfalse;
+	if (hasKD)
+	{
+		stride        = 9;
+		cg.kdReceived = qtrue;
+	}
+
 	for (j = 0; j < numScores; j++)
 	{
 		i = cg.numScores;
 
-		cg.scores[i].client       = Q_atoi(CG_Argv(offset + 0 + (j * 7)));
-		cg.scores[i].score        = Q_atoi(CG_Argv(offset + 1 + (j * 7)));
-		cg.scores[i].ping         = Q_atoi(CG_Argv(offset + 2 + (j * 7)));
-		cg.scores[i].time         = Q_atoi(CG_Argv(offset + 3 + (j * 7)));
-		powerups                  = Q_atoi(CG_Argv(offset + 4 + (j * 7)));
-		cg.scores[i].scoreflags   = Q_atoi(CG_Argv(offset + 5 + (j * 7)));
-		cg.scores[i].respawnsLeft = Q_atoi(CG_Argv(offset + 6 + (j * 7)));
+		cg.scores[i].client       = Q_atoi(CG_Argv(offset + 0 + (j * stride)));
+		cg.scores[i].score        = Q_atoi(CG_Argv(offset + 1 + (j * stride)));
+		cg.scores[i].ping         = Q_atoi(CG_Argv(offset + 2 + (j * stride)));
+		cg.scores[i].time         = Q_atoi(CG_Argv(offset + 3 + (j * stride)));
+		powerups                  = Q_atoi(CG_Argv(offset + 4 + (j * stride)));
+		cg.scores[i].scoreflags   = Q_atoi(CG_Argv(offset + 5 + (j * stride)));
+		cg.scores[i].respawnsLeft = Q_atoi(CG_Argv(offset + 6 + (j * stride)));
 
 		if (cg.scores[i].client < 0 || cg.scores[i].client >= MAX_CLIENTS)
 		{
 			cg.scores[i].client = 0;
+		}
+
+		if (hasKD)
+		{
+			cg.kdKills[cg.scores[i].client]  = Q_atoi(CG_Argv(offset + 7 + (j * stride)));
+			cg.kdDeaths[cg.scores[i].client] = Q_atoi(CG_Argv(offset + 8 + (j * stride)));
 		}
 
 		cgs.clientinfo[cg.scores[i].client].score    = cg.scores[i].score;
@@ -336,6 +376,16 @@ void CG_ParseServerinfo(void)
 	cg_bluelimbotime.integer = Q_atoi(Info_ValueForKey(info, "g_bluelimbotime"));
 	cgs.weaponRestrictions   = Q_atoi(Info_ValueForKey(info, "g_heavyWeaponRestriction")) * 0.01f;
 
+	// dynamite fuse time, key is missing on servers without g_dynamiteTime -> fall back to the default 30 seconds
+	cgs.dynamiteTime = Q_atoi(Info_ValueForKey(info, "g_dynamiteTime")) * 1000;
+	if (cgs.dynamiteTime < 1000)
+	{
+		cgs.dynamiteTime = 30000;
+	}
+
+	// key is missing on servers without g_unlockWeapons -> original class restrictions
+	cgs.unlockWeapons = Q_atoi(Info_ValueForKey(info, "g_unlockWeapons")) ? qtrue : qfalse;
+
 	cgs.minclients = Q_atoi(Info_ValueForKey(info, "g_minGameClients")); //  overloaded for ready counts
 
 	// make this available for ingame_callvote
@@ -453,6 +503,8 @@ void CG_ParseModInfo(void)
 	cgs.fixedphysics    = Q_atoi(Info_ValueForKey(info, "fp"));
 	cgs.fixedphysicsfps = Q_atoi(Info_ValueForKey(info, "fpv"));
 	cgs.pronedelay      = Q_atoi(Info_ValueForKey(info, "pd"));
+	cgs.doubleJump      = Q_atoi(Info_ValueForKey(info, "dj"));
+	cgs.djHeight        = Q_atof(Info_ValueForKey(info, "djh"));
 }
 
 /**
@@ -3053,6 +3105,7 @@ void CG_AddToBannerPrint(const char *str)
 #define TINFO_HASH          65811
 #define SC0_HASH            31373
 #define SC1_HASH            31494
+#define SC2_HASH            31615
 #define WEAPONSTATS_HASH    149968
 #define SC_HASH             25565
 #define CPM_HASH            38410
@@ -3157,6 +3210,9 @@ static void CG_ServerCommand(void)
 		CG_ParseScore(TEAM_AXIS);
 		return;
 	case SC1_HASH:                        // "sc1"
+		CG_ParseScore(TEAM_ALLIES);
+		return;
+	case SC2_HASH:                        // "sc2"
 		CG_ParseScore(TEAM_ALLIES);
 		return;
 	case WEAPONSTATS_HASH:                // "WeaponStats"

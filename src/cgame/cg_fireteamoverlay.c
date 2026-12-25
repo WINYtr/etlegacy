@@ -68,6 +68,7 @@ typedef struct fireteamOverlay_s
 	float healthBarHeightOffset;
 
 	float bestNameWidth; // includes powerup icon width if present
+	float bestRankWidth; // widest rank text (name and/or short name)
 	float bestLocWidth;
 	float bestWeaponIconWidthScale;
 	float bestSpawnWidth;
@@ -83,6 +84,7 @@ typedef struct fireteamOverlay_s
 	char locStr[MAX_FIRETEAM_MEMBERS][MAX_LOC_LEN];
 	char spawnPtStr[MAX_FIRETEAM_MEMBERS][MAX_LOC_LEN];
 	char name[MAX_FIRETEAM_MEMBERS][MAX_NAME_LENGTH];
+	char rankStr[MAX_FIRETEAM_MEMBERS][MAX_NAME_LENGTH];
 
 	vec4_t selectedMemberColor;
 	vec4_t iconColor;
@@ -511,6 +513,43 @@ static void CG_FTOverlay_StorePlayerName(fireteamOverlay_t *fto, const int row, 
 	}
 }
 
+/**
+ * @brief Builds the rank text of a member: full name, short name or both
+ *        ("Sergeant (Sgt)"), depending on the style of the component.
+ */
+static void CG_FTOverlay_StoreRankString(fireteamOverlay_t *fto, const int row, const hudComponent_t *comp)
+{
+	const ranktable_t *rankData;
+
+	fto->rankStr[row][0] = '\0';
+
+	if (!(comp->style & (FT_RANK_NAME | FT_RANK_NAME_SHORT)))
+	{
+		return;
+	}
+
+	if (fto->ci->rank < 0 || fto->ci->rank >= NUM_EXPERIENCE_LEVELS
+	    || (fto->ci->team != TEAM_AXIS && fto->ci->team != TEAM_ALLIES))
+	{
+		return;
+	}
+
+	rankData = GetRankTableData(fto->ci->team, fto->ci->rank);
+
+	if ((comp->style & FT_RANK_NAME) && (comp->style & FT_RANK_NAME_SHORT))
+	{
+		Com_sprintf(fto->rankStr[row], sizeof(fto->rankStr[row]), "%s (%s)", rankData->names, rankData->miniNames);
+	}
+	else if (comp->style & FT_RANK_NAME)
+	{
+		Q_strncpyz(fto->rankStr[row], rankData->names, sizeof(fto->rankStr[row]));
+	}
+	else
+	{
+		Q_strncpyz(fto->rankStr[row], rankData->miniNames, sizeof(fto->rankStr[row]));
+	}
+}
+
 static void CG_FTOverlay_StoreLocationString(fireteamOverlay_t *fto, const int row)
 {
 	const char *locStr;
@@ -700,6 +739,45 @@ static void CG_FTOverlay_DrawHeader(fireteamOverlay_t *fto, hudComponent_t *comp
 	                  comp->colorMain, buf, 0, 0, comp->styleText, FONT_HEADER);
 
 	fto->y += fto->h;
+}
+
+/**
+ * @brief Draws the rank icon of the member, left of the class icon.
+ *        Rank 0 has no icon, but the space stays reserved to keep the rows aligned.
+ */
+static void CG_FTOverlay_DrawRankIcon(fireteamOverlay_t *fto, const hudComponent_t *comp)
+{
+	const int rank = fto->ci->rank;
+
+	if (!(comp->style & FT_RANK_ICON))
+	{
+		return;
+	}
+
+	if (rank > 0 && rank < NUM_EXPERIENCE_LEVELS && (fto->ci->team == TEAM_AXIS || fto->ci->team == TEAM_ALLIES))
+	{
+		trap_R_SetColor(fto->iconColor);
+		CG_DrawPic(fto->x, fto->y + fto->iconHeightOffset, fto->iconSize, fto->iconSize,
+		           rankicons[rank][fto->ci->team == TEAM_AXIS ? 1 : 0][0].shader);
+	}
+
+	fto->x += fto->iconSize + fto->spacerInner;
+}
+
+/**
+ * @brief Draws the rank text (name and/or short name) of the member, left of the player name.
+ */
+static void CG_FTOverlay_DrawRankText(fireteamOverlay_t *fto, const int row, const hudComponent_t *comp)
+{
+	if (!(comp->style & (FT_RANK_NAME | FT_RANK_NAME_SHORT)))
+	{
+		return;
+	}
+
+	CG_Text_Paint_Ext(fto->x, fto->y + fto->textHeightOffset, fto->textScale, fto->textScale,
+	                  fto->textWhite, fto->rankStr[row], 0, 0, comp->styleText, FONT_TEXT);
+
+	fto->x += fto->bestRankWidth + fto->spacerInner;
 }
 
 static void CG_FTOverlay_DrawClassIcon(fireteamOverlay_t *fto, hudComponent_t *comp)
@@ -1053,6 +1131,7 @@ void CG_DrawFireTeamOverlay(hudComponent_t *comp)
 		}
 
 		CG_FTOverlay_StorePlayerName(fto, i, comp);
+		CG_FTOverlay_StoreRankString(fto, i, comp);
 		CG_FTOverlay_StoreLocationString(fto, i);
 		CG_FTOverlay_StoreSpawnpointString(fto, i, comp);
 
@@ -1064,6 +1143,16 @@ void CG_DrawFireTeamOverlay(hudComponent_t *comp)
 		if (nameWidth > fto->bestNameWidth)
 		{
 			fto->bestNameWidth = nameWidth;
+		}
+
+		if (fto->rankStr[i][0])
+		{
+			const float rankWidth = CG_Text_Width_Ext_Float(fto->rankStr[i], fto->textScale, 0, FONT_TEXT);
+
+			if (rankWidth > fto->bestRankWidth)
+			{
+				fto->bestRankWidth = rankWidth;
+			}
 		}
 
 		if (weaponIconWidthScale > fto->bestWeaponIconWidthScale)
@@ -1090,6 +1179,16 @@ void CG_DrawFireTeamOverlay(hudComponent_t *comp)
 	fixedElementsWidth = fto->classIconWidth + fto->spacerInner
 	                     + fto->powerupWidth + fto->bestNameWidth + fto->spacerInner
 	                     + (fto->weaponIconSize * fto->bestWeaponIconWidthScale);
+
+	if (comp->style & FT_RANK_ICON)
+	{
+		fixedElementsWidth += fto->iconSize + fto->spacerInner;
+	}
+
+	if (comp->style & (FT_RANK_NAME | FT_RANK_NAME_SHORT))
+	{
+		fixedElementsWidth += fto->bestRankWidth + fto->spacerInner;
+	}
 
 	if (comp->style & FT_HEALTH_TEXT)
 	{
@@ -1244,6 +1343,8 @@ void CG_DrawFireTeamOverlay(hudComponent_t *comp)
 
 		CG_FTOverlay_DrawClassIcon(fto, comp);
 		CG_FTOverlay_DrawPowerupIcon(fto);
+		CG_FTOverlay_DrawRankIcon(fto, comp);
+		CG_FTOverlay_DrawRankText(fto, i, comp);
 		CG_FTOverlay_DrawName(fto, i, comp);
 		CG_FTOverlay_DrawWeaponIcon(fto);
 		CG_FTOverlay_DrawHealth(fto, comp);

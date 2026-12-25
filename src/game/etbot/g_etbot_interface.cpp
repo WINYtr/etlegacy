@@ -30,6 +30,8 @@
  * @brief ET <-> Omni-Bot interface source file.
  */
 
+#include <cstdint>
+#include <cstdio>
 #include <sstream>
 #include <iomanip>
 
@@ -1884,6 +1886,70 @@ qboolean InFieldOfVision(vec3_t viewangles, float fov, vec3_t angles)
 	return qtrue;
 }
 
+// Build a stable per-name GUID for a bot so that xpsave / skillrating
+// records follow the bot's NAME instead of the client slot number.
+// Format: "OMNIBOT" + 25 uppercase hex chars (32 chars total = MAX_GUID_LENGTH).
+static void Bot_MakeNameGuid(const char *name, int salt, char *out, size_t outSize)
+{
+	char          clean[MAX_NETNAME];
+	uint64_t      h1 = 0xcbf29ce484222325ULL;
+	uint64_t      h2 = 0x84222325cbf29ce4ULL;
+	char          hex[40];
+	unsigned char saltByte = (unsigned char)salt;
+
+	Q_strncpyz(clean, name ? name : "", sizeof(clean));
+	Q_CleanStr(clean);
+
+	// case-insensitive, so "Bortack" and "bortack" share one profile
+	for (char *c = clean; *c; ++c)
+	{
+		if (*c >= 'A' && *c <= 'Z')
+		{
+			*c = (char)(*c - 'A' + 'a');
+		}
+	}
+
+	// two independent FNV-1a 64 bit hashes -> ~100 bits of the name hash
+	for (const char *c = clean; *c; ++c)
+	{
+		h1 ^= (unsigned char)*c;
+		h1 *= 0x100000001b3ULL;
+		h2 ^= (unsigned char)*c;
+		h2 *= 0x100000001b3ULL;
+		h2 ^= h2 >> 29;
+	}
+
+	// salt is 0 for the normal case; only used to resolve a duplicate-name collision
+	h1 ^= saltByte;
+	h1 *= 0x100000001b3ULL;
+	h2 ^= saltByte;
+	h2 *= 0x100000001b3ULL;
+
+	snprintf(hex, sizeof(hex), "%016llX%016llX", (unsigned long long)h1, (unsigned long long)h2);
+	hex[25] = '\0';
+
+	snprintf(out, outSize, "OMNIBOT%s", hex);
+}
+
+// Is this guid already used by a connected client?
+static bool Bot_GuidInUse(const char *guid)
+{
+	for (int i = 0; i < level.maxclients; ++i)
+	{
+		gclient_t *cl = &level.clients[i];
+
+		if (cl->pers.connected == CON_DISCONNECTED)
+		{
+			continue;
+		}
+		if (!Q_stricmp(cl->pers.cl_guid, guid))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 class ETInterface : public IEngineInterface
 {
 public:
@@ -1902,8 +1968,18 @@ public:
 
 		char userinfo[MAX_INFO_STRING] = { 0 };
 
-		std::stringstream guid;
-		guid << "OMNIBOT" << std::setw(2) << std::setfill('0') << num << std::right << std::setw(23) << "";
+		// GUID derived from the bot name (not the slot number), so xpsave and
+		// skillrating data stay with the same bot across servers and re-adds.
+		// If another connected client already uses it (duplicate bot name), pick a salted variant.
+		char botGuid[MAX_GUID_LENGTH + 1];
+		for (int salt = 0; salt < 256; ++salt)
+		{
+			Bot_MakeNameGuid(pMsg->m_Name, salt, botGuid, sizeof(botGuid));
+			if (!Bot_GuidInUse(botGuid))
+			{
+				break;
+			}
+		}
 
 		gentity_t *bot = &g_entities[num];
 
@@ -1911,7 +1987,7 @@ public:
 		Info_SetValueForKey(userinfo, "rate", "25000");
 		Info_SetValueForKey(userinfo, "snaps", "20");
 		Info_SetValueForKey(userinfo, "ip", "localhost");
-		Info_SetValueForKey(userinfo, "cl_guid", guid.str().c_str());
+		Info_SetValueForKey(userinfo, "cl_guid", botGuid);
 		/*
 		Info_SetValueForKey(userinfo, "cl_punkbuster", "0");
 		Info_SetValueForKey(userinfo, "cl_anonymous", "0");
@@ -1983,6 +2059,17 @@ public:
 #endif
 		gentity_t *bot = &g_entities[_client];
 
+		// bots sent to spectator with putteam stay there, also after a map change / map_restart
+		// (only putteam <bot> r|b releases them)
+		if (bot->client && G_BotSpecLocked(bot->client))
+		{
+			if (bot->client->sess.sessionTeam != TEAM_SPECTATOR)
+			{
+				SetTeam(bot, "spectator", qtrue, WP_NONE, WP_NONE, qfalse);
+			}
+			return Success;
+		}
+
 		// find a team if we didn't get one and we need one ;-)
 		if (_newteam != ET_TEAM_ALLIES && _newteam != ET_TEAM_AXIS)
 		{
@@ -2023,7 +2110,8 @@ public:
 		{
 			_data->Get2(pMsg);
 		}
-		if (pMsg)
+		// weapons forced by an admin command (putweapon / botlock) are kept
+		if (pMsg && !bot->client->sess.botLockWeapons)
 		{
 			if (pMsg->m_WeaponChoice[0])
 			{
@@ -2097,6 +2185,12 @@ public:
 	obResult ChangeClass(int _client, int _newclass, const MessageHelper *_data) override
 	{
 		gentity_t *bot = &g_entities[_client];
+
+		// class forced by an admin command (putclass / botlock) is kept
+		if (bot->client->sess.botLockClass)
+		{
+			return Success;
+		}
 
 		// find playerclass if we didn't got one
 		if (_newclass <= ET_CLASS_NULL || _newclass >= ET_CLASS_MAX)
@@ -2199,7 +2293,8 @@ public:
 		{
 			_data->Get2(pMsg);
 		}
-		if (pMsg)
+		// weapons forced by an admin command (putclass / putweapon / botlock) are kept
+		if (pMsg && !bot->client->sess.botLockWeapons)
 		{
 			if (pMsg->m_WeaponChoice[0])
 			{
@@ -2242,13 +2337,17 @@ public:
 
 		{
 			const int iBotClass = Bot_PlayerClassGameToBot(bot->client->sess.latchPlayerType);
-			if (!bot->client->sess.latchPlayerWeapon || bot->client->sess.latchPlayerType != bot->client->sess.playerType)
+			// keep the weapons forced by an admin command (putclass / putweapon / botlock)
+			if (!bot->client->sess.botLockWeapons)
 			{
-				bot->client->sess.latchPlayerWeapon = _weaponBotToGame(_choosePriWeap(bot, iBotClass, team));
-			}
-			if (!bot->client->sess.latchPlayerWeapon2 || bot->client->sess.latchPlayerType != bot->client->sess.playerType)
-			{
-				bot->client->sess.latchPlayerWeapon2 = _weaponBotToGame(_chooseSecWeap(bot, iBotClass, team));
+				if (!bot->client->sess.latchPlayerWeapon || bot->client->sess.latchPlayerType != bot->client->sess.playerType)
+				{
+					bot->client->sess.latchPlayerWeapon = _weaponBotToGame(_choosePriWeap(bot, iBotClass, team));
+				}
+				if (!bot->client->sess.latchPlayerWeapon2 || bot->client->sess.latchPlayerType != bot->client->sess.playerType)
+				{
+					bot->client->sess.latchPlayerWeapon2 = _weaponBotToGame(_chooseSecWeap(bot, iBotClass, team));
+				}
 			}
 		}
 
@@ -3259,7 +3358,8 @@ public:
 		if (pEnt && pEnt->inuse)
 		{
 			// Set any flags.
-			if (pEnt->health <= 0)
+			// a player playing dead (g_playDead) is not a valid target, the bots treat him like a corpse
+			if (pEnt->health <= 0 || (pEnt->client && (pEnt->client->ps.eFlags & EF_PLAYDEAD)))
 			{
 				_flags.SetFlag(ENT_FLAG_DEAD);
 			}
@@ -4963,7 +5063,8 @@ public:
 			if (pMsg)
 			{
 				if (pEnt && pEnt->inuse && pEnt->client &&
-				    pEnt->client->ps.pm_type == PM_DEAD && !(pEnt->client->ps.pm_flags & PMF_LIMBO))
+				    pEnt->client->ps.pm_type == PM_DEAD && !(pEnt->client->ps.pm_flags & PMF_LIMBO) &&
+				    !(pEnt->client->ps.eFlags & EF_PLAYDEAD)) // not for players playing dead
 				{
 					pMsg->m_MedicNear = (pEnt->client->ps.viewlocked == 7) ? True : False;
 				}
@@ -4984,7 +5085,8 @@ public:
 				//		more flexible solution in script.
 				if (pEnt && pEnt->inuse && pEnt->client &&
 				    (pEnt->health <= 60 || pEnt->client->ps.pm_type == PM_DEAD) &&
-				    !(pEnt->client->ps.pm_flags & PMF_LIMBO))
+				    !(pEnt->client->ps.pm_flags & PMF_LIMBO) &&
+				    !(pEnt->client->ps.eFlags & EF_PLAYDEAD)) // players playing dead can't be revived
 				{
 					pMsg->m_WaitingForMedic = True;
 				}
@@ -5160,7 +5262,12 @@ public:
 			OB_GETMSG(ET_SelectWeapon);
 			if (pMsg)
 			{
-				if (pEnt && pEnt->inuse && pEnt->client)
+				if (pEnt && pEnt->inuse && pEnt->client && pEnt->client->sess.botLockWeapons)
+				{
+					// weapons forced by an admin command (putclass / putweapon / botlock) are kept
+					pMsg->m_Good = True;
+				}
+				else if (pEnt && pEnt->inuse && pEnt->client)
 				{
 					if (pMsg->m_Selection == ET_WP_GPG40)
 					{

@@ -156,7 +156,7 @@ extern vec3_t playerHeadProneMaxs;
 #define SAY_TEAMNL  3
 
 #define MAX_FIRETEAMS           12
-#define MAX_FIRETEAM_MEMBERS    6
+#define MAX_FIRETEAM_MEMBERS    20
 
 #define MAX_SVCVARS 128
 
@@ -562,6 +562,7 @@ typedef enum
 #define PMF_BACKWARDS_RUN   16         ///< coast down to backwards run
 #define PMF_TIME_LAND       32         ///< pm_time is time before rejump
 #define PMF_TIME_KNOCKBACK  64         ///< pm_time is an air-accelerate only time
+#define PMF_DOUBLEJUMPED    128        ///< the double jump was already used since the last ground contact
 #define PMF_TIME_WATERJUMP  256        ///< pm_time is waterjump
 #define PMF_RESPAWNED       512        ///< clear after attack and jump buttons come up
 //#define PMF_PRONE_BIPOD		1024	 ///< prone with a bipod set
@@ -784,6 +785,7 @@ typedef enum
 #define EF_VIEWING_CAMERA   0x00200000                         ///< player is viewing a camera
 //#endif
 #define EF_AAGUN_ACTIVE     0x00400000                         ///< player is manning an AA gun
+#define EF_PLAYDEAD         0x00800000                         ///< playing dead (g_playDead), reuses the freed EF_SPARE0 bit
 #define EF_SPARE0           0x00800000                         ///< freed
 
 // !! NOTE: only place flags that don't need to go to the client beyond 0x00800000
@@ -1166,6 +1168,7 @@ typedef enum
 	MOD_BAZOOKA, // Allied panzerfaust
 	MOD_BACKSTAB,
 	MOD_MP34, // Allied Sten alternative
+	MOD_GOOMBA, // jumped on / landed on a player
 
 	MOD_NUM_MODS
 
@@ -2687,6 +2690,7 @@ bg_playerclass_t *BG_GetPlayerClassInfo(int team, int cls);
 bg_playerclass_t *BG_PlayerClassForPlayerState(playerState_t *ps);
 qboolean BG_ClassHasWeapon(bg_playerclass_t *classInfo, weapon_t weap);
 qboolean BG_WeaponIsPrimaryForClassAndTeam(int classnum, team_t team, weapon_t weapon);
+qboolean BG_WeaponIsPrimaryForAnyClass(weapon_t weapon);
 weapon_t BG_GetBestSecondaryWeapon(int classNum, team_t team, weapon_t primaryWeapon, int *skills);
 int BG_ClassWeaponCount(bg_playerclass_t *classInfo, team_t team);
 const char *BG_ShortClassnameForNumber(int classNum);
@@ -2713,7 +2717,7 @@ typedef struct
 extern int          numPathCorners;
 extern pathCorner_t pathCorners[MAX_PATH_CORNERS];
 
-#define NUM_EXPERIENCE_LEVELS 11
+#define NUM_EXPERIENCE_LEVELS 21
 
 /**
  * @enum mapEntityType_t

@@ -116,6 +116,116 @@ gfx/hud/ranks/arank11
 	}
 }
 
+gfx/hud/ranks/arank12
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/rank12.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/arank13
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/rank13.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/arank14
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/rank14.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/arank15
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/rank15.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/arank16
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/rank16.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/arank17
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/rank17.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/arank18
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/rank18.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/arank19
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/rank19.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/arank20
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/rank20.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/arank21
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/rank21.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
 gfx/hud/ranks/xrank2
 {
 	nomipmaps
@@ -221,6 +331,116 @@ gfx/hud/ranks/xrank11
 	nopicmip
 	{
 		map gfx/hud/ranks/xrank11.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/xrank12
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/xrank12.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/xrank13
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/xrank13.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/xrank14
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/xrank14.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/xrank15
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/xrank15.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/xrank16
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/xrank16.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/xrank17
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/xrank17.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/xrank18
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/xrank18.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/xrank19
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/xrank19.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/xrank20
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/xrank20.tga
+		blendfunc blend
+		rgbGen vertex
+	}
+}
+
+gfx/hud/ranks/xrank21
+{
+	nomipmaps
+	nopicmip
+	{
+		map gfx/hud/ranks/xrank21.tga
 		blendfunc blend
 		rgbGen vertex
 	}

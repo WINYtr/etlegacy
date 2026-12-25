@@ -587,10 +587,14 @@ void player_die(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int 
 		killedintank = qtrue;
 	}
 
-	if (self->client->ps.pm_type == PM_DEAD || g_gamestate.integer == GS_INTERMISSION)
+	if ((self->client->ps.pm_type == PM_DEAD && !(self->client->ps.eFlags & EF_PLAYDEAD)) || g_gamestate.integer == GS_INTERMISSION)
 	{
 		return;
 	}
+
+	// a player playing dead can still die for real
+	G_PlayDeadStop(self);
+	self->client->ps.eFlags &= ~EF_PLAYDEAD;
 
 	// death stats handled out-of-band of G_Damage for external calls
 	G_addStats(self, attacker, damage, meansOfDeath);
@@ -621,6 +625,8 @@ void player_die(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int 
 
 		G_LogPrintf("Kill: %i %i %i: ^7%s^7 killed %s^7 by %s\n", killer, self->s.number, meansOfDeath, killerName, self->client->pers.netname, GetMODTableData(meansOfDeath)->modName);
 	}
+
+	G_Endstats_Obituary(self->s.number, killer, (int)meansOfDeath);
 
 #ifdef FEATURE_LUA
 	if (G_LuaHook_Obituary(self->s.number, killer, meansOfDeath))
@@ -1425,10 +1431,27 @@ void G_Damage(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_t
 	G_DamageExt(targ, inflictor, attacker, dir, point, damage, dflags, mod, NULL);
 }
 
+/**
+ * @brief G_ForceLimboThreshold - health below which a downed player is forced to limbo
+ * @return negative health threshold: g_forceLimboHealth > 0 is negated, 0 selects the default
+ */
+int G_ForceLimboThreshold(void)
+{
+	int configured = g_forceLimboHealth.integer;
+
+	if (configured > 0)
+	{
+		return -configured;
+	}
+
+	return configured ? configured : FORCE_LIMBO_HEALTH;
+}
+
 void G_DamageExt(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_t dir, vec3_t point, int damage, int dflags, meansOfDeath_t mod, int *hitEventOut)
 {
 	int         take;
 	int         knockback;
+	qboolean    knockbackOnly = qfalse; // no damage taken (spawn/revive shield, friendly with g_friendlyFire 0), but knockback is still applied
 	qboolean    wasAlive, onSameTeam;
 	hitRegion_t hr           = HR_NUM_HITREGIONS;
 	int         hitEventType = HIT_NONE;
@@ -1596,9 +1619,19 @@ void G_DamageExt(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec
 
 	if (targ->client)
 	{
-		if (targ->client->noclip || targ->client->ps.powerups[PW_INVULNERABLE])
+		if (targ->client->noclip)
 		{
 			return;
+		}
+
+		// spawn/revive shield: no damage, g_shieldKnockback decides whether there is still knockback
+		if (targ->client->ps.powerups[PW_INVULNERABLE])
+		{
+			if (!g_shieldKnockback.integer)
+			{
+				return;
+			}
+			knockbackOnly = qtrue;
 		}
 	}
 
@@ -1630,7 +1663,15 @@ void G_DamageExt(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec
 			}
 			else if (!g_friendlyFire.integer)
 			{
-				return;
+				// no friendly damage; with g_teamKnockback players still get the same knockback as from an enemy
+				if (targ->client && g_teamKnockback.integer)
+				{
+					knockbackOnly = qtrue;
+				}
+				else
+				{
+					return;
+				}
 			}
 		}
 	}
@@ -1682,7 +1723,8 @@ void G_DamageExt(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec
 	// adrenaline junkie!
 	if (targ->client && targ->client->ps.powerups[PW_ADRENALINE])
 	{
-		take *= .5f;
+		// g_adrenalineProtection = percent of damage blocked (0-100)
+		take *= (100.f - Com_Clamp(0.f, 100.f, g_adrenalineProtection.value)) / 100.f;
 	}
 
 	// save some from flak jacket
@@ -1694,7 +1736,11 @@ void G_DamageExt(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec
 		}
 	}
 
-	if (IsHeadShot(targ, dir, point, mod, &refent, qtrue))
+	if (knockbackOnly)
+	{
+		// no damage is taken: skip headshot/hit region processing (hat loss, stats ...)
+	}
+	else if (IsHeadShot(targ, dir, point, mod, &refent, qtrue))
 	{
 		// FIXME: also when damage is 0 ?
 		// head shots, all weapons, do minimum 50 points damage
@@ -1712,7 +1758,8 @@ void G_DamageExt(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec
 
 			if (mod != MOD_K43_SCOPE && mod != MOD_GARAND_SCOPE)
 			{
-				take *= .8f;    // helmet gives us some protection
+				// helmet gives us some protection, g_helmetProtection = percent of damage blocked (0-100)
+				take *= (100.f - Com_Clamp(0.f, 100.f, g_helmetProtection.value)) / 100.f;
 			}
 		}
 
@@ -1840,6 +1887,12 @@ void G_DamageExt(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec
 		}
 	}
 
+	// no damage taken: knockback has been applied, no damage/stats/hit feedback
+	if (knockbackOnly)
+	{
+		return;
+	}
+
 #ifndef DEBUG_STATS
 	if (g_debugDamage.integer)
 #endif
@@ -1857,6 +1910,11 @@ void G_DamageExt(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec
 		{
 			*hitEventOut = hitEventType;
 		}
+	}
+
+	if (targ->client && attacker->client)
+	{
+		G_Endstats_Damage(targ, attacker, take, mod, (int)hr, wasAlive);
 	}
 
 #ifdef FEATURE_LUA
@@ -1958,7 +2016,7 @@ void G_DamageExt(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec
 					G_addStats(targ, attacker, take, mod);
 				}
 
-				if ((targ->health < FORCE_LIMBO_HEALTH) && (targ->health > GIB_HEALTH))
+				if ((targ->health < G_ForceLimboThreshold()) && (targ->health > GIB_HEALTH))
 				{
 					limbo(targ, qtrue);
 				}

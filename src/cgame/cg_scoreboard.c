@@ -56,14 +56,15 @@ WM_DrawObjectives
 =================
 */
 
-#define INFO_PLAYER_WIDTH       134
+#define INFO_PLAYER_WIDTH       116
 #define INFO_SCORE_WIDTH        76
 #define INFO_XP_WIDTH           56
 #define INFO_CLASS_WIDTH        34
-#define INFO_LATENCY_WIDTH      36
+#define INFO_LATENCY_WIDTH      32
+#define INFO_KD_WIDTH           42
 #define INFO_LIVES_WIDTH        20
 #define INFO_LINE_HEIGHT        30
-#define INFO_TOTAL_WIDTH        (INFO_PLAYER_WIDTH + INFO_CLASS_WIDTH + INFO_SCORE_WIDTH + INFO_LATENCY_WIDTH)
+#define INFO_TOTAL_WIDTH        (INFO_PLAYER_WIDTH + INFO_CLASS_WIDTH + INFO_SCORE_WIDTH + INFO_KD_WIDTH + INFO_LATENCY_WIDTH)
 
 #define INFOTEXT_STARTX         8
 #define INFOTEXT_STARTY         146
@@ -633,6 +634,45 @@ static void WM_DrawClientScore_Score(int x, int y, float scaleX, float scaleY, f
 	}
 }
 
+/**
+ * @brief Draws the kills/deaths column ("kills/deaths", e.g. 5/3)
+ * @note Values are sent by the server in the score command (see CG_ParseScore)
+ */
+static void WM_DrawClientScore_KillsDeaths(int x, int y, float scaleX, float scaleY, float fade, const score_t *score)
+{
+	vec4_t     color;
+	const char *s;
+	float      maxWidth;
+	float      textWidth;
+
+	Vector4Copy(colorWhite, color);
+	color[3] = fade;
+
+	if (score->ping == -1 || !cg.kdReceived)
+	{
+		// connecting client or the server doesn't send kills/deaths
+		s = "-";
+	}
+	else
+	{
+		s = va("%i/%i", cg.kdKills[score->client], cg.kdDeaths[score->client]);
+	}
+
+	// the text is right aligned, so if it gets wider than the column it would run
+	// into the XP/Score value on its left: shrink it to fit (keeps a small gap)
+	maxWidth = INFO_KD_WIDTH - 4;
+	textWidth = CG_Text_Width_Ext(s, scaleX, 0, FONT_TEXT);
+	if (textWidth > maxWidth)
+	{
+		float ratio = maxWidth / textWidth;
+
+		scaleX *= ratio;
+		scaleY *= ratio;
+	}
+
+	CG_Text_Paint_RightAligned_Ext(x, y, scaleX, scaleY, color, s, 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_TEXT);
+}
+
 static void WM_DrawClientScore_Ping(int x, int y, float scaleX, float scaleY, float fade, const score_t *score)
 {
 	const char *s;
@@ -745,6 +785,7 @@ static void WM_DrawClientScore_Spectator(int x, int y, float scaleX, float scale
 	color[3] = fade;
 	CG_Text_Paint_RightAligned_Ext(x, y, scaleX, scaleY, color, s, 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_TEXT);
 
+	x += INFO_KD_WIDTH;
 	x += INFO_LATENCY_WIDTH;
 
 	Vector4Copy(colorWhite, color);
@@ -832,6 +873,10 @@ static void WM_DrawClientScore_Player(int x, int y, float scaleX, float scaleY, 
 	}
 
 	WM_DrawClientScore_Score(x, y, scaleX, scaleY, fade, score);
+
+	x += INFO_KD_WIDTH;
+
+	WM_DrawClientScore_KillsDeaths(x, y, scaleX, scaleY, fade, score);
 
 	x += INFO_LATENCY_WIDTH;
 
@@ -1169,6 +1214,9 @@ static int WM_TeamScoreboard(int x, int y, team_t team, float fade)
 				CG_Text_Paint_RightAligned_Ext(tempx, y + 13, 0.24f, 0.28f, hcolor, CG_TranslateString("XP"), 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_TEXT);
 			}
 		}
+
+		tempx += INFO_KD_WIDTH;
+		CG_Text_Paint_RightAligned_Ext(tempx, y + 13, 0.24f, 0.28f, hcolor, "K/D", 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_TEXT);
 
 		tempx += INFO_LATENCY_WIDTH;
 		CG_Text_Paint_RightAligned_Ext(tempx, y + 13, 0.24f, 0.28f, hcolor, CG_TranslateString("Ping"), 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_TEXT);

@@ -602,8 +602,9 @@ static void G_StepSlideCorpse(gentity_t *ent, vec3_t newOrigin)
  * @brief A player is respawning, so make an entity that looks
  * just like the existing corpse to leave behind.
  * @param[in] ent
+ * @return the corpse entity, NULL if no corpse was left behind
  */
-void CopyToBodyQue(gentity_t *ent)
+gentity_t *CopyToBodyQue(gentity_t *ent)
 {
 	gentity_t *body;
 
@@ -612,7 +613,7 @@ void CopyToBodyQue(gentity_t *ent)
 	// if client is in a nodrop area, don't leave the body
 	if (trap_PointContents(ent->client->ps.origin, -1) & CONTENTS_NODROP)
 	{
-		return;
+		return NULL;
 	}
 
 	if (g_corpses.integer == 0)
@@ -758,6 +759,143 @@ void CopyToBodyQue(gentity_t *ent)
 	body->takedamage = ent->health > GIB_HEALTH;
 
 	trap_LinkEntity(body);
+
+	return body;
+}
+
+/**
+ * @brief G_PlayDeadBodyValid
+ * @param[in] ent
+ * @return qtrue if the fake corpse of a player playing dead still exists (body queue slots get reused)
+ */
+static qboolean G_PlayDeadBodyValid(gentity_t *ent)
+{
+	gentity_t *body = ent->client->playDeadBody;
+
+	return body && body->inuse && body->s.eType == ET_CORPSE && body->timestamp == ent->client->playDeadBodyStamp;
+}
+
+/**
+ * @brief G_PlayDeadStart - records the death pose and leaves a fake corpse behind (g_playDead)
+ * @details The player entity itself is hidden while playing dead, so the fake corpse
+ *          stays still when the player turns around.
+ * @param[in,out] ent
+ */
+void G_PlayDeadStart(gentity_t *ent)
+{
+	gclient_t *client = ent->client;
+	int       animTime;
+
+	// same death pose a player gets when he is killed
+	animTime = BG_AnimScriptEvent(&client->ps, client->pers.character->animModelInfo, ANIM_ET_DEATH, qfalse);
+
+	client->torsoDeathAnim = client->ps.torsoAnim;
+	client->legsDeathAnim  = client->ps.legsAnim;
+	client->deathAnimTime  = level.time + animTime;
+
+	client->playDeadBody = NULL;
+	G_PlayDeadFrame(ent);
+}
+
+/**
+ * @brief G_PlayDeadFrame - keeps the fake corpse of a player playing dead alive and in place
+ * @param[in,out] ent
+ */
+void G_PlayDeadFrame(gentity_t *ent)
+{
+	gclient_t *client = ent->client;
+	gentity_t *body;
+
+	if (!client)
+	{
+		return;
+	}
+
+	if (!(client->ps.eFlags & EF_PLAYDEAD) || ent->health <= 0)
+	{
+		if (client->playDeadHidden || client->playDeadBody)
+		{
+			G_PlayDeadStop(ent);
+		}
+
+		return;
+	}
+
+	if (!G_PlayDeadBodyValid(ent))
+	{
+		// the corpse copies the entity state, so it must not be hidden yet
+		ent->r.svFlags &= ~SVF_NOCLIENT;
+
+		body = CopyToBodyQue(ent);
+
+		// CopyToBodyQue unlinks the player, he has to stay hittable
+		trap_LinkEntity(ent);
+
+		if (!body)
+		{
+			client->playDeadBody = NULL;
+			return;
+		}
+
+		// marks the fake corpse, the client hides it from the player who is playing dead (see CG_Player)
+		body->s.eFlags |= EF_PLAYDEAD;
+
+		// purely visual, shots and activation go to the (hidden) player
+		body->r.contents    = 0;
+		body->takedamage    = qfalse;
+		body->die           = NULL;
+		body->physicsObject = qfalse;
+		body->s.pos.trType  = TR_STATIONARY;
+		VectorClear(body->s.pos.trDelta);
+
+		client->playDeadBody = body;
+	}
+	else
+	{
+		body = client->playDeadBody;
+
+		// follow the player when he gets dragged or pushed
+		if (!VectorCompare(body->s.pos.trBase, ent->r.currentOrigin))
+		{
+			VectorCopy(ent->r.currentOrigin, body->s.pos.trBase);
+			VectorCopy(ent->r.currentOrigin, body->r.currentOrigin);
+			trap_LinkEntity(body);
+		}
+	}
+
+	// never let the fake corpse sink while the player is still playing dead
+	body->timestamp          = level.time;
+	body->nextthink          = level.time + BODY_TIME;
+	client->playDeadBodyStamp = body->timestamp;
+
+	ent->r.svFlags       |= SVF_NOCLIENT;
+	client->playDeadHidden = qtrue;
+}
+
+/**
+ * @brief G_PlayDeadStop - shows the player again and removes his fake corpse
+ * @param[in,out] ent
+ */
+void G_PlayDeadStop(gentity_t *ent)
+{
+	gclient_t *client = ent->client;
+
+	if (client->playDeadHidden)
+	{
+		ent->r.svFlags       &= ~SVF_NOCLIENT;
+		client->playDeadHidden = qfalse;
+	}
+
+	if (G_PlayDeadBodyValid(ent))
+	{
+		gentity_t *body = client->playDeadBody;
+
+		// removed on the next think, like a corpse that ran out of time
+		body->think     = g_corpses.integer == 0 ? BodyUnlink : G_BodyDP;
+		body->nextthink = level.time + 1;
+	}
+
+	client->playDeadBody = NULL;
 }
 
 //======================================================================
@@ -1377,6 +1515,90 @@ void SetWolfSpawnWeapons(gclient_t *client)
 }
 
 /**
+ * @brief G_ClassStealChange - switches a living player to another class (g_classChange)
+ * @details Class tools are replaced, the carried primary weapon and ammo are kept
+ *          unless the new class can't use that primary weapon, then it is dropped.
+ * @param[in,out] ent
+ * @param[in] newClass PC_SOLDIER .. PC_COVERTOPS
+ */
+void G_ClassStealChange(gentity_t *ent, int newClass)
+{
+	gclient_t        *client = ent->client;
+	int              team    = client->sess.sessionTeam;
+	bg_playerclass_t *oldInfo, *newInfo;
+	weapon_t         primary;
+	int              i;
+
+	if (newClass < PC_SOLDIER || newClass > PC_COVERTOPS)
+	{
+		return;
+	}
+
+	oldInfo = BG_GetPlayerClassInfo(team, client->sess.playerType);
+	newInfo = BG_GetPlayerClassInfo(team, newClass);
+	primary = G_GetPrimaryWeaponForClient(client);
+
+	// remove the tools of the old class
+	for (i = 0; i < MAX_WEAPS_PER_CLASS && oldInfo->classMiscWeapons[i].weapon; i++)
+	{
+		weapon_t weapon = oldInfo->classMiscWeapons[i].weapon;
+
+		COM_BitClear(client->ps.weapons, weapon);
+		client->ps.ammo[GetWeaponTableData(weapon)->ammoIndex]     = 0;
+		client->ps.ammoclip[GetWeaponTableData(weapon)->clipIndex] = 0;
+
+		if (weapon == WP_BINOCULARS)
+		{
+			client->ps.stats[STAT_KEYS] &= ~(1 << INV_BINOCS);
+		}
+
+#ifdef FEATURE_OMNIBOT
+		Bot_Event_RemoveWeapon(client->ps.clientNum, Bot_WeaponGameToBot(weapon));
+#endif
+	}
+
+	client->sess.playerType             = newClass;
+	client->ps.stats[STAT_PLAYER_CLASS] = newClass;
+
+	// add the tools of the new class
+	for (i = 0; i < MAX_WEAPS_PER_CLASS && newInfo->classMiscWeapons[i].weapon; i++)
+	{
+		bg_weaponclass_t *weaponClassInfo = &newInfo->classMiscWeapons[i];
+
+		if (!BG_IsSkillAvailable(client->sess.skill, weaponClassInfo->skill, weaponClassInfo->minSkillLevel)
+		    || client->sess.skill[weaponClassInfo->skill] < weaponClassInfo->minSkillLevel)
+		{
+			continue;
+		}
+
+		// rifle grenades need the launcher weapon and team_riflegrenades
+		if (GetWeaponTableData(weaponClassInfo->weapon)->type & WEAPON_TYPE_RIFLENADE)
+		{
+			if (!team_riflegrenades.integer
+			    || !COM_BitCheck(client->ps.weapons, GetWeaponTableData(weaponClassInfo->weapon)->weapAlts))
+			{
+				continue;
+			}
+		}
+
+		AddWeaponToPlayer(client, weaponClassInfo->weapon, weaponClassInfo->startingAmmo, weaponClassInfo->startingClip, qfalse);
+	}
+
+	// drop the primary weapon if the new class isn't allowed to carry it
+	if (primary > WP_NONE && primary < WP_NUM_WEAPONS
+	    && !(g_unlockWeapons.integer ? BG_WeaponIsPrimaryForAnyClass(primary) : BG_WeaponIsPrimaryForClassAndTeam(newClass, team, primary)))
+	{
+		G_DropWeapon(ent, primary);
+	}
+
+	// make sure the selected weapon still exists
+	if (!COM_BitCheck(client->ps.weapons, client->ps.weapon))
+	{
+		client->ps.weapon = newInfo->classKnifeWeapon.weapon;
+	}
+}
+
+/**
  * @brief G_CountTeamMedics
  * @param[in] team
  * @param[in] alivecheck
@@ -1421,11 +1643,66 @@ int G_CountTeamMedics(team_t team, qboolean alivecheck)
 }
 
 /**
+ * @brief G_ClassMaxHealthOverride - reads the per class max health from g_classesMaxHP
+ * @param[in] playerClass PC_SOLDIER .. PC_COVERTOPS
+ * @return configured max health, or 0 if the class uses its usual value
+ */
+static int G_ClassMaxHealthOverride(int playerClass)
+{
+	char text[MAX_CVAR_VALUE_STRING];
+	char *cursor, *token;
+	int  i;
+
+	if (playerClass < PC_SOLDIER || playerClass > PC_COVERTOPS)
+	{
+		return 0;
+	}
+
+	Q_strncpyz(text, g_classesMaxHP.string, sizeof(text));
+	cursor = text;
+
+	// space separated values in class order: soldier, medic, engineer, fieldops, covertops
+	for (i = 0; i <= playerClass; i++)
+	{
+		while (*cursor == ' ')
+		{
+			cursor++;
+		}
+
+		if (!*cursor)
+		{
+			return 0;
+		}
+
+		token = cursor;
+
+		while (*cursor && *cursor != ' ')
+		{
+			cursor++;
+		}
+
+		if (*cursor)
+		{
+			*cursor++ = 0;
+		}
+
+		if (i == playerClass)
+		{
+			return Q_atoi(token) > 0 ? Q_atoi(token) : 0;
+		}
+	}
+
+	return 0;
+}
+
+/**
  * @brief AddMedicTeamBonus
  * @param[in,out] client
  */
 void AddMedicTeamBonus(gclient_t *client)
 {
+	int override;
+
 	// compute health mod
 	client->pers.maxHealth = DEFAULT_HEALTH + 10 * G_CountTeamMedics(client->sess.sessionTeam, qfalse);
 
@@ -1442,6 +1719,13 @@ void AddMedicTeamBonus(gclient_t *client)
 	if (client->sess.playerType == PC_MEDIC)
 	{
 		client->pers.maxHealth *= 1.12;
+	}
+
+	// g_classesMaxHP replaces the computed value for this class (0 keeps the usual value)
+	override = G_ClassMaxHealthOverride(client->sess.playerType);
+	if (override > 0)
+	{
+		client->pers.maxHealth = override;
 	}
 
 	client->ps.stats[STAT_MAX_HEALTH] = client->pers.maxHealth;
@@ -2036,6 +2320,24 @@ void ClientUserinfoChanged(int clientNum)
 		client->pers.activateLean = (client->pers.clientFlags & CGF_ACTIVATELEAN) != 0 ? qtrue : qfalse;
 	}
 
+	// name forced by the "rename" server command: the client does not know about it and keeps sending its own name
+	// with every userinfo update, so keep the forced name as long as the client sends the same name as before.
+	// A different name means the player chose a new one by himself, which replaces the forced one.
+	if (client->pers.renameName[0])
+	{
+		if (!strcmp(cs_name, client->pers.renameOrigName))
+		{
+			Q_strncpyz(cs_name, client->pers.renameName, sizeof(cs_name));
+			Info_SetValueForKey(userinfo, "name", cs_name);
+			trap_SetUserinfo(clientNum, userinfo);
+		}
+		else
+		{
+			client->pers.renameName[0]     = '\0';
+			client->pers.renameOrigName[0] = '\0';
+		}
+	}
+
 	// set name
 	Q_strncpyz(oldname, client->pers.netname, sizeof(oldname));
 	ClientCleanName(cs_name, client->pers.netname, sizeof(client->pers.netname));
@@ -2047,6 +2349,12 @@ void ClientUserinfoChanged(int clientNum)
 			trap_SendServerCommand(-1, va("print \"[lof]" S_COLOR_WHITE "%s" S_COLOR_WHITE " [lon]renamed to[lof] %s\n\"", oldname,
 			                              client->pers.netname));
 		}
+	}
+
+	// XP based promotion: the rank always follows the total XP
+	if (g_xpPromotion.integer)
+	{
+		client->sess.rank = G_GetXPPromotionRank(client);
 	}
 
 	for (i = 0; i < SK_NUM_SKILLS; i++)
@@ -3089,6 +3397,14 @@ void ClientSpawn(gentity_t *ent, qboolean revived, qboolean teamChange, qboolean
 
 	ent->s.eFlags &= ~EF_MOUNTEDTANK;
 
+	// g_playDead: never carry the hidden state (or the fake corpse) of the previous life into the new one
+	if (client->playDeadHidden || client->playDeadBody)
+	{
+		G_DPrintf("ClientSpawn: clearing leftover playdead state of client %i\n", (int)(ent - g_entities));
+		G_PlayDeadStop(ent);
+	}
+	ent->r.svFlags &= ~SVF_NOCLIENT;
+
 	savedPers      = client->pers;
 	savedSess      = client->sess;
 	savedPing      = client->ps.ping;
@@ -3303,6 +3619,16 @@ void ClientSpawn(gentity_t *ent, qboolean revived, qboolean teamChange, qboolean
 			update                     = qtrue;
 		}
 
+#ifdef FEATURE_OMNIBOT
+		// the class and weapons forced by putclass / putweapon are in use now, bot scripts may choose again
+		// (unless the bot is locked permanently with botlock)
+		if (!client->sess.botLockPersist)
+		{
+			client->sess.botLockClass   = qfalse;
+			client->sess.botLockWeapons = qfalse;
+		}
+#endif
+
 		if (update)
 		{
 			ClientUserinfoChanged(index);
@@ -3313,13 +3639,15 @@ void ClientSpawn(gentity_t *ent, qboolean revived, qboolean teamChange, qboolean
 	if (client->sess.sessionTeam != TEAM_SPECTATOR)
 	{
 		// Moved the invul. stuff out of SetWolfSpawnWeapons and put it here for clarity
-		if (g_fastres.integer == 1 && revived)
+		// g_spawnShield (seconds) applies to both respawn and revive, 0 disables the shield for both
+		if (g_spawnShield.integer > 0)
 		{
-			client->ps.powerups[PW_INVULNERABLE] = level.time + 1000;
+			client->ps.powerups[PW_INVULNERABLE] = level.time + g_spawnShield.integer * 1000;
 		}
 		else
 		{
-			client->ps.powerups[PW_INVULNERABLE] = level.time + 3000;
+			// spawn/revive shield disabled
+			client->ps.powerups[PW_INVULNERABLE] = 0;
 		}
 
 		client->isSpawnInvulnerability = !revived;
@@ -3450,6 +3778,8 @@ void ClientSpawn(gentity_t *ent, qboolean revived, qboolean teamChange, qboolean
 	G_LuaHook_ClientSpawn(ent - g_entities, revived, teamChange, restoreHealth);
 #endif
 
+	G_Endstats_ClientSpawn(ent - g_entities);
+
 	// run a client frame to drop exactly to the floor,
 	// initialize animations and other things
 	client->ps.commandTime           = level.time - 100;
@@ -3518,6 +3848,14 @@ void ClientDisconnect(int clientNum)
 		return;
 	}
 
+	// the engine doesn't announce bots leaving, so do it like the "entered the game" message
+	// (the demo stats bot is not a real player and is never announced)
+	if ((ent->r.svFlags & SVF_BOT) && ent->client->pers.connected == CON_CONNECTED &&
+	    !(level.demoClientBotNum && clientNum == level.demoClientBotNum))
+	{
+		trap_SendServerCommand(-1, va("print \"[lof]" S_COLOR_WHITE "%s" S_COLOR_WHITE " [lon]disconnected\n\"", ent->client->pers.netname));
+	}
+
 #ifdef FEATURE_RATING
 	// rating already recorded before intermission
 	if (g_skillRating.integer && !level.intermissiontime)
@@ -3539,6 +3877,8 @@ void ClientDisconnect(int clientNum)
 	// LUA API callbacks
 	G_LuaHook_ClientDisconnect(clientNum);
 #endif
+
+	G_Endstats_ClientDisconnect(clientNum);
 
 #ifdef FEATURE_OMNIBOT
 	Bot_Event_ClientDisConnected(clientNum);

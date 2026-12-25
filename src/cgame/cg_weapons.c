@@ -646,7 +646,8 @@ void CG_DynamiteTrail(centity_t *ent)
 
 	if (ent->currentState.effect1Time)
 	{
-		mult = 0.004f * (cg.time - ent->currentState.effect1Time) / 30000.0f;
+		// same pulse pattern as the original 30 sec fuse, stretched/shrunk to g_dynamiteTime
+		mult = 0.004f * 30000.0f * (cg.time - ent->currentState.effect1Time) / ((float)cgs.dynamiteTime * (float)cgs.dynamiteTime);
 		trap_R_AddLightToScene(origin, 320, (float)fabs(sin((cg.time - ent->currentState.effect1Time) * mult)), 1.0f, 0, 0, 0, REF_FORCE_DLIGHT);
 	}
 	else
@@ -2769,6 +2770,12 @@ void CG_AddViewWeapon(playerState_t *ps)
 	}
 
 	if (ps->pm_type == PM_INTERMISSION)
+	{
+		return;
+	}
+
+	// g_playDead: no gun in the view while pretending to be dead
+	if (ps->eFlags & EF_PLAYDEAD)
 	{
 		return;
 	}

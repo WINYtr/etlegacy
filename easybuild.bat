@@ -50,8 +50,8 @@ IF DEFINED VK_SHADER_PREBUILT_DIR (
 )
 
 SET generator=
-REM SET generator=Visual Studio 16 2019
-REM SET platform_toolset=-T v142
+SET generator=Visual Studio 18 2026
+SET platform_toolset=-T v145
 
 :: pickup some parameters before proceeding
 set i=0
@@ -255,8 +255,8 @@ GOTO:EOF
 :DOCLEAN
 	:: clean
 	ECHO Cleaning...
-	IF EXIST !game_basepath! RMDIR /s /q !game_basepath!
-	IF EXIST !build_dir! RMDIR /s /q !build_dir!
+	IF EXIST "!game_basepath!" RMDIR /s /q "!game_basepath!"
+	IF EXIST "!build_dir!" RMDIR /s /q "!build_dir!"
 	IF EXIST !batloc!libs (
 		cd "!batloc!libs"
 		git clean -d -f

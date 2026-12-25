@@ -58,6 +58,17 @@ extern vmCvar_t g_logTimestamp;
 
 extern vmCvar_t g_timelimit;
 extern vmCvar_t g_friendlyFire;
+extern vmCvar_t g_teamKnockback;
+extern vmCvar_t g_shieldKnockback;
+extern vmCvar_t g_spawnShield;
+extern vmCvar_t g_spawnShieldFair;
+extern vmCvar_t g_adrenalineProtection;
+extern vmCvar_t g_helmetProtection;
+extern vmCvar_t g_medPackHealth;
+extern vmCvar_t g_megaAmmoClips;
+extern vmCvar_t g_pickupReserveAmmo;
+extern vmCvar_t g_healthRegenTime;
+extern vmCvar_t g_healthRegenAmount;
 extern vmCvar_t g_password;
 extern vmCvar_t sv_privatepassword;
 extern vmCvar_t g_gravity;
@@ -121,6 +132,17 @@ extern vmCvar_t g_covertopsChargeTime;
 
 extern vmCvar_t g_debugConstruct;
 extern vmCvar_t g_landminetimeout;
+extern vmCvar_t g_friendlyMines;
+extern vmCvar_t g_dynamiteTime;
+extern vmCvar_t g_unlockWeapons;
+extern vmCvar_t g_endstats;
+extern vmCvar_t g_endstatsVs;
+extern vmCvar_t g_endstatsLog;
+extern vmCvar_t g_endstatsDelay;
+
+#define NUM_PROMOTION_RANKS 20            ///< number of promotions (rank 1..20, rank 0 = no rank)
+extern vmCvar_t g_xpPromotion;                          ///< 0 = skill based promotion (original), 1 = total XP based promotion
+extern vmCvar_t g_rankXP[NUM_PROMOTION_RANKS];          ///< total XP needed for rank 1..20 (g_rankXP1 .. g_rankXP20)
 
 /// How fast do SP player and allied bots move?
 extern vmCvar_t g_movespeed;
@@ -229,6 +251,22 @@ extern vmCvar_t g_dropAmmo;
 
 extern vmCvar_t g_shove;
 extern vmCvar_t g_shoveNoZ;
+extern vmCvar_t g_classChange;
+extern vmCvar_t g_forceLimboHealth;
+extern vmCvar_t g_goomba;
+extern vmCvar_t g_canisterKick;
+extern vmCvar_t g_canisterKickOwner;
+extern vmCvar_t g_throwDistance;
+extern vmCvar_t g_damageweapons;
+extern vmCvar_t g_ammoPackSinkDelay;
+extern vmCvar_t g_medPackSinkDelay;
+extern vmCvar_t g_ammoCabinetTime;
+extern vmCvar_t g_healthCabinetTime;
+extern vmCvar_t g_classesMaxHP;
+extern vmCvar_t g_artilleryHints;
+extern vmCvar_t g_playDead;
+extern vmCvar_t g_dragCorpse;
+extern vmCvar_t g_asblock;
 
 // MAPVOTE
 extern vmCvar_t g_mapVoteFlags;

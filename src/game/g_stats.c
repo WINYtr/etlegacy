@@ -228,13 +228,13 @@ void G_UpgradeSkill(gentity_t *ent, skillType_t skill)
 
 	G_DebugAddSkillLevel(ent, skill);
 
-	if (i == SK_NUM_SKILLS)
+	if (!g_xpPromotion.integer && i == SK_NUM_SKILLS)
 	{
-		// increase rank
+		// increase rank (skill based promotion only)
 		ent->client->sess.rank++;
 	}
 
-	if (ent->client->sess.rank >= 4)
+	if (!g_xpPromotion.integer && ent->client->sess.rank >= 4)
 	{
 		int cnt = 0;
 
@@ -320,6 +320,9 @@ void G_LoseSkillPoints(gentity_t *ent, skillType_t skill, float points, const ch
 
 	level.teamScores[ent->client->ps.persistant[PERS_TEAM]]        -= oldskillpoints - ent->client->sess.skillpoints[skill];
 	level.teamXP[skill][ent->client->sess.sessionTeam - TEAM_AXIS] -= oldskillpoints - ent->client->sess.skillpoints[skill];
+
+	// XP based promotion: the rank follows the total XP (may go down again)
+	G_UpdateXPPromotion(ent);
 
 	// prepare scoreboard
 	CalculateRanks();
@@ -446,6 +449,9 @@ void G_AddSkillPoints(gentity_t *ent, skillType_t skill, float points, const cha
 		// call the new func that encapsulates the skill giving behavior
 		G_UpgradeSkill(ent, skill);
 	}
+
+	// XP based promotion: check if the new total XP gives a new rank
+	G_UpdateXPPromotion(ent);
 
 	// prepare scoreboard
 	CalculateRanks();

@@ -160,13 +160,64 @@ int Add_Ammo(gentity_t *ent, weapon_t weapon, int count, qboolean fillClip)
 
 /**
  * @brief Add the specified number of clips of magic ammo
+ * @details Ammo packs, mega ammo packs and supply cabinets all go through here.
+ * A player who lost his helmet (EF_HEADSHOT, see G_Damage) gets it back, even with full ammo.
+ * The helmet protection against headshots works like in the original game, as it only depends
+ * on EF_HEADSHOT not being set.
+ * If numOfClips is 0 nothing is changed, it only returns whether ammo or a helmet can be given.
  * @param[in] receiver
  * @param[in] numOfClips
- * @return whether any ammo was actually added
+ * @return whether any ammo was actually added or the helmet was given back
  */
 qboolean AddMagicAmmo(gentity_t *receiver, int numOfClips)
 {
-	return BG_AddMagicAmmo(&receiver->client->ps, receiver->client->sess.skill, receiver->client->sess.sessionTeam, numOfClips);
+	qboolean ammoAdded = BG_AddMagicAmmo(&receiver->client->ps, receiver->client->sess.skill, receiver->client->sess.sessionTeam, numOfClips);
+
+	// the player has no helmet
+	if (receiver->client->ps.eFlags & EF_HEADSHOT)
+	{
+		if (numOfClips)
+		{
+			// give the helmet back
+			receiver->client->ps.eFlags &= ~EF_HEADSHOT;
+			receiver->s.eFlags          &= ~EF_HEADSHOT;
+		}
+
+		return qtrue;
+	}
+
+	return ammoAdded;
+}
+
+/**
+ * @brief Get a primary weapon of another class the client is carrying (see g_unlockWeapons)
+ * @details Checked regardless of the cvar value, so the weapon can still be dropped
+ * if g_unlockWeapons is turned off while the player is carrying it.
+ * @param[in] client
+ * @return the foreign primary weapon or WP_NONE
+ */
+static weapon_t G_GetForeignPrimaryWeaponForClient(gclient_t *client)
+{
+	weapon_t weapon;
+
+	for (weapon = WP_NONE + 1; weapon < WP_NUM_WEAPONS; weapon++)
+	{
+		if (!COM_BitCheck(client->ps.weapons, weapon) || !BG_WeaponIsPrimaryForAnyClass(weapon))
+		{
+			continue;
+		}
+
+		// weapons of the own class are handled by the callers
+		if (BG_WeaponIsPrimaryForClassAndTeam(client->sess.playerType, TEAM_AXIS, weapon) ||
+		    BG_WeaponIsPrimaryForClassAndTeam(client->sess.playerType, TEAM_ALLIES, weapon))
+		{
+			continue;
+		}
+
+		return weapon;
+	}
+
+	return WP_NONE;
 }
 
 /**
@@ -196,7 +247,7 @@ weapon_t G_GetPrimaryWeaponForClient(gclient_t *client)
 		}
 	}
 
-	return WP_NONE;
+	return G_GetForeignPrimaryWeaponForClient(client);
 }
 
 /*
@@ -265,7 +316,8 @@ weapon_t G_GetSecondaryWeaponForClient(gclient_t *client, weapon_t primary)
  */
 weapon_t G_GetPrimaryWeaponForClientSoldier(gclient_t *client)
 {
-	int i, team;
+	int      i, team;
+	weapon_t foreignWeapon;
 
 	if (client->sess.sessionTeam != TEAM_ALLIES && client->sess.sessionTeam != TEAM_AXIS)
 	{
@@ -284,6 +336,14 @@ weapon_t G_GetPrimaryWeaponForClientSoldier(gclient_t *client)
 				return classInfo->classPrimaryWeapons[i].weapon;
 			}
 		}
+	}
+
+	// a weapon of another class replaces the HW, so drop it before the SMG
+	foreignWeapon = G_GetForeignPrimaryWeaponForClient(client);
+
+	if (foreignWeapon)
+	{
+		return foreignWeapon;
 	}
 
 	for (team = TEAM_AXIS; team <= TEAM_ALLIES; team++)
@@ -379,6 +439,9 @@ void G_DropWeapon(gentity_t *ent, weapon_t weapon)
 	else
 	{
 		ent2->count = client->ps.ammoclip[GetWeaponTableData(weapon)->clipIndex];
+
+		// the reserve ammo goes with the weapon too, so whoever picks it up gets everything the owner had left
+		ent2->reserveAmmo = client->ps.ammo[GetWeaponTableData(weapon)->ammoIndex];
 	}
 
 	if (weapon == WP_KAR98 || weapon == WP_CARBINE)
@@ -429,6 +492,12 @@ qboolean G_CanPickupWeapon(weapon_t weapon, gentity_t *ent)
 	if (G_IsWeaponDisabled(ent, weapon))
 	{
 		return qfalse;
+	}
+
+	// every class can pick up any primary weapon
+	if (g_unlockWeapons.integer)
+	{
+		return BG_WeaponIsPrimaryForAnyClass(weapon);
 	}
 
 	return BG_WeaponIsPrimaryForClassAndTeam(ent->client->sess.playerType, ent->client->sess.sessionTeam, weapon);
@@ -483,7 +552,7 @@ int Pickup_Weapon(gentity_t *ent, gentity_t *other)
 	// prevents drop/pickup weapon "quick reload" exploit
 	if (alreadyHave)
 	{
-		Add_Ammo(other, ent->item->giWeapon, quantity, qfalse);
+		Add_Ammo(other, ent->item->giWeapon, quantity + (g_pickupReserveAmmo.integer ? ent->reserveAmmo : 0), qfalse);
 
 		// secondary weapon ammo (riflenade)
 		if (ent->delay != 0.f)
@@ -495,6 +564,7 @@ int Pickup_Weapon(gentity_t *ent, gentity_t *other)
 	{
 		weapon_t primaryWeapon;
 		qboolean canPickup;
+		int      maxReserve;
 
 		if (level.time - other->client->dropWeaponTime < 1000)
 		{
@@ -553,6 +623,12 @@ int Pickup_Weapon(gentity_t *ent, gentity_t *other)
 		if (GetWeaponTableData(ent->item->giWeapon)->useClip)
 		{
 			other->client->ps.ammoclip[GetWeaponTableData(ent->item->giWeapon)->clipIndex] = quantity;
+
+			// the reserve ammo of the previous owner (only with g_pickupReserveAmmo), limited by the max ammo of the new one
+			// (the previous owner may have had a skill bonus, e.g. light weapons: MP40 120 -> 150)
+			maxReserve = BG_MaxAmmoForWeapon(GetWeaponTableData(ent->item->giWeapon)->ammoIndex, other->client->sess.skill, other->client->ps.stats[STAT_PLAYER_CLASS]);
+
+			other->client->ps.ammo[GetWeaponTableData(ent->item->giWeapon)->ammoIndex] = g_pickupReserveAmmo.integer ? ((ent->reserveAmmo > maxReserve) ? maxReserve : ent->reserveAmmo) : 0;
 		}
 		else
 		{
@@ -597,7 +673,15 @@ int Pickup_Health(gentity_t *ent, gentity_t *other)
 		G_LogPrintf("Health_Pack: %d %d\n", (int)(ent->parent - g_entities), (int)(other - g_entities));
 	}
 
-	other->health += ent->item->quantity;
+	// medic packs use g_medPackHealth, other health items keep their own quantity
+	if (ent->item == BG_GetItem(ITEM_HEALTH))
+	{
+		other->health += (int)Com_Clamp(0, 999, g_medPackHealth.integer);
+	}
+	else
+	{
+		other->health += ent->item->quantity;
+	}
 	if (other->health > other->client->ps.stats[STAT_MAX_HEALTH])
 	{
 		other->health = other->client->ps.stats[STAT_MAX_HEALTH];
@@ -720,6 +804,11 @@ void Touch_Item(gentity_t *ent, gentity_t *other, trace_t *trace)
 	if (other->health <= 0)
 	{
 		return;     // dead people can't pickup
+	}
+
+	if (other->client->ps.eFlags & EF_PLAYDEAD)
+	{
+		return;     // neither can players playing dead
 	}
 
 	// the same pickup rules are used for client side and server side

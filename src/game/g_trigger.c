@@ -790,7 +790,8 @@ void heal_touch(gentity_t *self, gentity_t *other, trace_t *trace)
 	}
 }
 
-#define HEALTH_REGENTIME 10000
+// regeneration time is configurable via g_healthCabinetTime (ms), invalid values fall back to 10000
+#define HEALTH_REGENTIME (g_healthCabinetTime.integer > 0 ? g_healthCabinetTime.integer : 10000)
 
 /**
  * @brief trigger_heal_think
@@ -1022,7 +1023,8 @@ void ammo_touch(gentity_t *self, gentity_t *other, trace_t *trace)
 	}
 }
 
-#define AMMO_REGENTIME 60000
+// regeneration time is configurable via g_ammoCabinetTime (ms), invalid values fall back to 60000
+#define AMMO_REGENTIME (g_ammoCabinetTime.integer > 0 ? g_ammoCabinetTime.integer : 60000)
 
 /**
  * @brief trigger_ammo_think

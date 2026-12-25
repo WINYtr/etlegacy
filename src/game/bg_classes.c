@@ -46,16 +46,19 @@ bg_playerclass_t bg_playerClasses[2][NUM_PLAYER_CLASSES] =
 			"ui/assets/mp_arrow_red.tga",
 			{ WP_KNIFE,                SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
-				{ WP_MP40,                 SK_LIGHT_WEAPONS,                            0,                         60,  30  }, // soldier start with x2 ammo
-				{ WP_MOBILE_MG42,          SK_HEAVY_WEAPONS,                            0,                         0,   150 },
-				{ WP_FLAMETHROWER,         SK_HEAVY_WEAPONS,                            0,                         200, 0   },
-				{ WP_PANZERFAUST,          SK_HEAVY_WEAPONS,                            0,                         4,   0   },
+			  //{ WP_MP40,                 SK_LIGHT_WEAPONS,                            0,                        120,  30  }, // soldier start with x2 ammo
+				{ WP_MOBILE_MG42,          SK_HEAVY_WEAPONS,                            0,                        450,  150 },
+				{ WP_FLAMETHROWER,         SK_HEAVY_WEAPONS,                            0,                        500,  0   },
+				{ WP_PANZERFAUST,          SK_HEAVY_WEAPONS,                            0,                         10,  0   },
 				{ WP_MORTAR2,              SK_HEAVY_WEAPONS,                            0,                         15,  0   },
+				{ WP_KAR98,                SK_LIGHT_WEAPONS,                            0,                        135,  15  },
+				{ WP_MP34,                 SK_LIGHT_WEAPONS,                            0,                        128,  32  },
+				{ WP_FG42,                 SK_LIGHT_WEAPONS,                            0,                        175,  25  },
 			},
 			{
-				{ WP_LUGER,                SK_LIGHT_WEAPONS,                            0,                         24,  8   },
-				{ WP_AKIMBO_LUGER,         SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   48,  8   },
-				{ WP_MP40,                 SK_HEAVY_WEAPONS,                            SK_SOLDIER_SMG,            60,  30  }, // soldier start with x2 ammo
+			  //{ WP_LUGER,                SK_LIGHT_WEAPONS,                            0,                         72,  8   },
+			  //{ WP_AKIMBO_LUGER,         SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   72,  8   },
+				{ WP_MP40,                 SK_HEAVY_WEAPONS,                            0,          			  120,  30  }, // soldier start with x2 ammo, SK_SOLDIER_SMG,
 			},
 			{ WP_GRENADE_LAUNCHER,     SK_LIGHT_WEAPONS,                            0,                         4,   0   },
 			{
@@ -72,18 +75,21 @@ bg_playerclass_t bg_playerClasses[2][NUM_PLAYER_CLASSES] =
 			"ui/assets/mp_arrow_red.tga",
 			{ WP_KNIFE,                SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
-				{ WP_MP40,                 SK_LIGHT_WEAPONS,                            0,                         0,   30  }, // medic start with 1 clip less
+				{ WP_MP40,                 SK_LIGHT_WEAPONS,                            0,                        120,  30  },
+				{ WP_KAR98,                SK_LIGHT_WEAPONS,                            0,                        135,  15  },
+				{ WP_MP34,                 SK_LIGHT_WEAPONS,                            0,                        128,  32  },
+				{ WP_FG42,                 SK_LIGHT_WEAPONS,                            0,                        175,  25  },
 			},
 			{
-				{ WP_LUGER,                SK_LIGHT_WEAPONS,                            0,                         24,  8   },
-				{ WP_AKIMBO_LUGER,         SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   48,  8   },
+				{ WP_LUGER,                SK_LIGHT_WEAPONS,                            0,                         72,  8   },
+				{ WP_AKIMBO_LUGER,         SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   72,  8   },
 			},
 			{ WP_GRENADE_LAUNCHER,     SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
-				{ WP_MEDIC_SYRINGE,        SK_FIRST_AID,                                0,                         10,  1   },
-				{ WP_MEDIC_ADRENALINE,     SK_FIRST_AID,                                SK_MEDIC_ADRENALINE,       0,   1   }, // share ammo with medic syringe
-				{ WP_MEDKIT,               SK_FIRST_AID,                                0,                         0,   1   },
-				{ WP_BINOCULARS,           SK_BATTLE_SENSE,                             SK_BATTLE_SENSE_BINOCULAR, 1,   0   },
+				{ WP_MEDIC_SYRINGE,        SK_FIRST_AID,                                0,                         45,  1   },
+				{ WP_MEDIC_ADRENALINE,     SK_FIRST_AID,                                SK_MEDIC_ADRENALINE,        0,  1   }, // share ammo with medic syringe
+				{ WP_MEDKIT,               SK_FIRST_AID,                                0,                          0,  1   },
+				{ WP_BINOCULARS,           SK_BATTLE_SENSE,                             SK_BATTLE_SENSE_BINOCULAR,  1,  0   },
 			},
 			0,
 			0,
@@ -96,12 +102,14 @@ bg_playerclass_t bg_playerClasses[2][NUM_PLAYER_CLASSES] =
 			"ui/assets/mp_arrow_red.tga",
 			{ WP_KNIFE,                SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
-				{ WP_MP40,                 SK_LIGHT_WEAPONS,                            0,                         30,  30  },
-				{ WP_KAR98,                SK_LIGHT_WEAPONS,                            0,                         20,  10  },
+				{ WP_MP40,                 SK_LIGHT_WEAPONS,                            0,                        120,  30  },
+				{ WP_KAR98,                SK_LIGHT_WEAPONS,                            0,                        135,  15  },
+				{ WP_MP34,                 SK_LIGHT_WEAPONS,                            0,                        128,  32  },
+				{ WP_FG42,                 SK_LIGHT_WEAPONS,                            0,                        175,  25  },
 			},
 			{
-				{ WP_LUGER,                SK_LIGHT_WEAPONS,                            0,                         24,  8   },
-				{ WP_AKIMBO_LUGER,         SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   48,  8   },
+				{ WP_LUGER,                SK_LIGHT_WEAPONS,                            0,                         72,  8   },
+				{ WP_AKIMBO_LUGER,         SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   72,  8   },
 			},
 			{ WP_GRENADE_LAUNCHER,     SK_LIGHT_WEAPONS,                            0,                         4,   0   },
 			{
@@ -122,11 +130,14 @@ bg_playerclass_t bg_playerClasses[2][NUM_PLAYER_CLASSES] =
 			"ui/assets/mp_arrow_red.tga",
 			{ WP_KNIFE,                SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
-				{ WP_MP40,                 SK_LIGHT_WEAPONS,                            0,                         30,  30  },
+				{ WP_MP40,                 SK_LIGHT_WEAPONS,                            0,                        120,  30  },
+				{ WP_KAR98,                SK_LIGHT_WEAPONS,                            0,                        135,  15  },
+				{ WP_MP34,                 SK_LIGHT_WEAPONS,                            0,                        128,  32  },
+				{ WP_FG42,                 SK_LIGHT_WEAPONS,                            0,                        175,  25  },
 			},
 			{
-				{ WP_LUGER,                SK_LIGHT_WEAPONS,                            0,                         24,  8   },
-				{ WP_AKIMBO_LUGER,         SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   48,  8   },
+				{ WP_LUGER,                SK_LIGHT_WEAPONS,                            0,                         72,  8   },
+				{ WP_AKIMBO_LUGER,         SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   72,  8   },
 			},
 			{ WP_GRENADE_LAUNCHER,     SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
@@ -145,13 +156,14 @@ bg_playerclass_t bg_playerClasses[2][NUM_PLAYER_CLASSES] =
 			"ui/assets/mp_arrow_red.tga",
 			{ WP_KNIFE,                SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
-				{ WP_MP34,                 SK_LIGHT_WEAPONS,                            0,                         64,  32  }, // covert-ops start with x2 ammo
-				{ WP_FG42,                 SK_LIGHT_WEAPONS,                            0,                         40,  20  },
-				{ WP_K43,                  SK_MILITARY_INTELLIGENCE_AND_SCOPED_WEAPONS, 0,                         20,  10  },
+				{ WP_MP34,                 SK_LIGHT_WEAPONS,                            0,                        128,  32  }, // covert-ops start with x2 ammo
+				{ WP_FG42,                 SK_LIGHT_WEAPONS,                            0,                        175,  25  },
+				{ WP_K43,                  SK_MILITARY_INTELLIGENCE_AND_SCOPED_WEAPONS, 0,                        135,  15  },
+				{ WP_MP40,                 SK_LIGHT_WEAPONS,                            0,                        120,  30  },
 			},
 			{
-				{ WP_SILENCER,             SK_LIGHT_WEAPONS,                            0,                         24,  8   },
-				{ WP_AKIMBO_SILENCEDLUGER, SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   48,  8   },
+				{ WP_SILENCER,             SK_LIGHT_WEAPONS,                            0,                         72,  8   },
+				{ WP_AKIMBO_SILENCEDLUGER, SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   72,  8   },
 			},
 			{ WP_GRENADE_LAUNCHER,     SK_LIGHT_WEAPONS,                            0,                         2,   0   },
 			{
@@ -174,16 +186,19 @@ bg_playerclass_t bg_playerClasses[2][NUM_PLAYER_CLASSES] =
 			"ui/assets/mp_arrow_blue.tga",
 			{ WP_KNIFE_KABAR,          SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
-				{ WP_THOMPSON,             SK_LIGHT_WEAPONS,                            0,                         60,  30  }, // soldier start with x2 ammo
-				{ WP_MOBILE_BROWNING,      SK_HEAVY_WEAPONS,                            0,                         0,   150 },
-				{ WP_FLAMETHROWER,         SK_HEAVY_WEAPONS,                            0,                         200, 0   },
-				{ WP_BAZOOKA,              SK_HEAVY_WEAPONS,                            0,                         4,   0   },
+			  //{ WP_THOMPSON,             SK_LIGHT_WEAPONS,                            0,                        120,  30  }, // soldier start with x2 ammo
+				{ WP_MOBILE_BROWNING,      SK_HEAVY_WEAPONS,                            0,                        450,  150 },
+				{ WP_FLAMETHROWER,         SK_HEAVY_WEAPONS,                            0,                        500,  0   },
+				{ WP_BAZOOKA,              SK_HEAVY_WEAPONS,                            0,                         10,  0   },
 				{ WP_MORTAR,               SK_HEAVY_WEAPONS,                            0,                         15,  0   },
+				{ WP_CARBINE,              SK_LIGHT_WEAPONS,                            0,                        135,  15  },
+				{ WP_STEN,                 SK_LIGHT_WEAPONS,                            0,                        128,  32  },
+				{ WP_FG42,                 SK_LIGHT_WEAPONS,                            0,                        175,  25  },
 			},
 			{
-				{ WP_COLT,                 SK_LIGHT_WEAPONS,                            0,                         24,  8   },
-				{ WP_AKIMBO_COLT,          SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   48,  8   },
-				{ WP_THOMPSON,             SK_HEAVY_WEAPONS,                            SK_SOLDIER_SMG,            60,  30  }, // soldier start with x2 ammo
+			  //{ WP_COLT,                 SK_LIGHT_WEAPONS,                            0,                         72,  8   },
+			  //{ WP_AKIMBO_COLT,          SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   72,  8   },
+				{ WP_THOMPSON,             SK_HEAVY_WEAPONS,                            0,           			  120,  30  }, // soldier start with x2 ammo, SK_SOLDIER_SMG,
 			},
 			{ WP_GRENADE_PINEAPPLE,    SK_LIGHT_WEAPONS,                            0,                         4,   0   },
 			{
@@ -200,18 +215,21 @@ bg_playerclass_t bg_playerClasses[2][NUM_PLAYER_CLASSES] =
 			"ui/assets/mp_arrow_blue.tga",
 			{ WP_KNIFE_KABAR,          SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
-				{ WP_THOMPSON,             SK_LIGHT_WEAPONS,                            0,                         0,   30  }, // medic start with 1 clip less
+				{ WP_THOMPSON,             SK_LIGHT_WEAPONS,                            0,                        120,  30  },
+				{ WP_CARBINE,              SK_LIGHT_WEAPONS,                            0,                        135,  15  },
+				{ WP_STEN,                 SK_LIGHT_WEAPONS,                            0,                        128,  32  },
+				{ WP_FG42,                 SK_LIGHT_WEAPONS,                            0,                        175,  25  },
 			},
 			{
-				{ WP_COLT,                 SK_LIGHT_WEAPONS,                            0,                         24,  8   },
-				{ WP_AKIMBO_COLT,          SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   48,  8   },
+				{ WP_COLT,                 SK_LIGHT_WEAPONS,                            0,                         72,  8   },
+				{ WP_AKIMBO_COLT,          SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   72,  8   },
 			},
 			{ WP_GRENADE_PINEAPPLE,    SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
-				{ WP_MEDIC_SYRINGE,        SK_FIRST_AID,                                0,                         10,  1   },
-				{ WP_MEDIC_ADRENALINE,     SK_FIRST_AID,                                SK_MEDIC_ADRENALINE,       0,   1   }, // share ammo with medic syringe
-				{ WP_MEDKIT,               SK_FIRST_AID,                                0,                         0,   1   },
-				{ WP_BINOCULARS,           SK_BATTLE_SENSE,                             SK_BATTLE_SENSE_BINOCULAR, 1,   0   },
+				{ WP_MEDIC_SYRINGE,        SK_FIRST_AID,                                0,                         45,   1  },
+				{ WP_MEDIC_ADRENALINE,     SK_FIRST_AID,                                SK_MEDIC_ADRENALINE,        0,   1  }, // share ammo with medic syringe
+				{ WP_MEDKIT,               SK_FIRST_AID,                                0,                          0,   1  },
+				{ WP_BINOCULARS,           SK_BATTLE_SENSE,                             SK_BATTLE_SENSE_BINOCULAR,  1,   0  },
 			},
 			0,
 			0,
@@ -224,12 +242,14 @@ bg_playerclass_t bg_playerClasses[2][NUM_PLAYER_CLASSES] =
 			"ui/assets/mp_arrow_blue.tga",
 			{ WP_KNIFE_KABAR,          SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
-				{ WP_THOMPSON,             SK_LIGHT_WEAPONS,                            0,                         30,  30  },
-				{ WP_CARBINE,              SK_LIGHT_WEAPONS,                            0,                         20,  10  },
+				{ WP_THOMPSON,             SK_LIGHT_WEAPONS,                            0,                        120,  30  },
+				{ WP_CARBINE,              SK_LIGHT_WEAPONS,                            0,                        135,  15  },
+				{ WP_STEN,                 SK_LIGHT_WEAPONS,                            0,                        128,  32  },
+				{ WP_FG42,                 SK_LIGHT_WEAPONS,                            0,                        175,  25  },
 			},
 			{
-				{ WP_COLT,                 SK_LIGHT_WEAPONS,                            0,                         24,  8   },
-				{ WP_AKIMBO_COLT,          SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   48,  8   },
+				{ WP_COLT,                 SK_LIGHT_WEAPONS,                            0,                         72,  8   },
+				{ WP_AKIMBO_COLT,          SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   72,  8   },
 			},
 			{ WP_GRENADE_PINEAPPLE,    SK_LIGHT_WEAPONS,                            0,                         4,   0   },
 			{
@@ -250,11 +270,14 @@ bg_playerclass_t bg_playerClasses[2][NUM_PLAYER_CLASSES] =
 			"ui/assets/mp_arrow_blue.tga",
 			{ WP_KNIFE_KABAR,          SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
-				{ WP_THOMPSON,             SK_LIGHT_WEAPONS,                            0,                         30,  30  },
+				{ WP_THOMPSON,             SK_LIGHT_WEAPONS,                            0,                        120,  30  },
+				{ WP_CARBINE,              SK_LIGHT_WEAPONS,                            0,                        135,  15  },
+				{ WP_STEN,                 SK_LIGHT_WEAPONS,                            0,                        128,  32  },
+				{ WP_FG42,                 SK_LIGHT_WEAPONS,                            0,                        175,  25  },
 			},
 			{
-				{ WP_COLT,                 SK_LIGHT_WEAPONS,                            0,                         24,  8   },
-				{ WP_AKIMBO_COLT,          SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   48,  8   },
+				{ WP_COLT,                 SK_LIGHT_WEAPONS,                            0,                         72,  8   },
+				{ WP_AKIMBO_COLT,          SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   72,  8   },
 			},
 			{ WP_GRENADE_PINEAPPLE,    SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
@@ -273,13 +296,14 @@ bg_playerclass_t bg_playerClasses[2][NUM_PLAYER_CLASSES] =
 			"ui/assets/mp_arrow_blue.tga",
 			{ WP_KNIFE_KABAR,          SK_LIGHT_WEAPONS,                            0,                         1,   0   },
 			{
-				{ WP_STEN,                 SK_LIGHT_WEAPONS,                            0,                         64,  32  }, // covert-ops start with x2 ammo
-				{ WP_FG42,                 SK_LIGHT_WEAPONS,                            0,                         40,  20  },
-				{ WP_GARAND,               SK_MILITARY_INTELLIGENCE_AND_SCOPED_WEAPONS, 0,                         20,  10  },
+				{ WP_STEN,                 SK_LIGHT_WEAPONS,                            0,                        128,  32  }, // covert-ops start with x2 ammo
+				{ WP_FG42,                 SK_LIGHT_WEAPONS,                            0,                        175,  25  },
+				{ WP_GARAND,               SK_MILITARY_INTELLIGENCE_AND_SCOPED_WEAPONS, 0,                        135,  15  },
+				{ WP_THOMPSON,             SK_LIGHT_WEAPONS,                            0,                        120,  30  },
 			},
 			{
-				{ WP_SILENCED_COLT,        SK_LIGHT_WEAPONS,                            0,                         24,  8   },
-				{ WP_AKIMBO_SILENCEDCOLT,  SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   48,  8   },
+				{ WP_SILENCED_COLT,        SK_LIGHT_WEAPONS,                            0,                         72,  8   },
+				{ WP_AKIMBO_SILENCEDCOLT,  SK_LIGHT_WEAPONS,                            SK_LIGHT_WEAPONS_AKIMBO,   72,  8   },
 			},
 			{ WP_GRENADE_PINEAPPLE,    SK_LIGHT_WEAPONS,                            0,                         2,   0   },
 			{
@@ -362,6 +386,27 @@ qboolean BG_WeaponIsPrimaryForClassAndTeam(int classnum, team_t team, weapon_t w
 	if (team == TEAM_AXIS || team == TEAM_ALLIES)
 	{
 		return BG_ClassHasWeapon(GetPlayerClassesData(team, classnum), weapon);
+	}
+
+	return qfalse;
+}
+
+/**
+ * @brief BG_WeaponIsPrimaryForAnyClass
+ * @param[in] weapon
+ * @return whether the weapon is a primary weapon of any class of either team
+ */
+qboolean BG_WeaponIsPrimaryForAnyClass(weapon_t weapon)
+{
+	int classnum;
+
+	for (classnum = PC_SOLDIER; classnum < NUM_PLAYER_CLASSES; classnum++)
+	{
+		if (BG_WeaponIsPrimaryForClassAndTeam(classnum, TEAM_AXIS, weapon) ||
+		    BG_WeaponIsPrimaryForClassAndTeam(classnum, TEAM_ALLIES, weapon))
+		{
+			return qtrue;
+		}
 	}
 
 	return qfalse;

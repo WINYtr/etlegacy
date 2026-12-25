@@ -642,6 +642,7 @@ void SpectatorThink(gentity_t *ent, usercmd_t *ucmd)
 
 		Pmove(&pm);
 
+		// Activate - made it a latched event (occurs on keydown only)
 		// Spectators can't activate: latched_buttons is never updated for them
 		// (only in ClientThink_real after this function returns), so this never fired.
 		// Cmd_Activate_f() would also not be safe for spectators, their health is max
@@ -911,35 +912,26 @@ void ClientTimerActions(gentity_t *ent, int msec)
 
 	client->timeResidual += msec;
 
-	while (client->timeResidual >= 1000)
+	while (1)
 	{
-		client->timeResidual -= 1000;
+		// regeneration interval comes from g_healthRegenTime, the count down over max stays at 500 ms
+		int interval = ent->health > client->ps.stats[STAT_MAX_HEALTH] ? 500 : (int)Com_Clamp(50, 60000, g_healthRegenTime.integer);
+
+		if (client->timeResidual < interval)
+		{
+			break;
+		}
+		client->timeResidual -= interval;
 
 		// regenerate
 		if (ent->health < client->ps.stats[STAT_MAX_HEALTH])
 		{
-			// medic only
-			if (client->sess.playerType == PC_MEDIC)
+			ent->health += (int)Com_Clamp(0, 999, g_healthRegenAmount.integer);
+
+			if (ent->health > client->ps.stats[STAT_MAX_HEALTH])
 			{
-				if (ent->health > client->ps.stats[STAT_MAX_HEALTH] / 1.11)
-				{
-					ent->health += 2;
-
-					if (ent->health > client->ps.stats[STAT_MAX_HEALTH])
-					{
-						ent->health = client->ps.stats[STAT_MAX_HEALTH];
-					}
-				}
-				else
-				{
-					ent->health += 3;
-					if (ent->health > client->ps.stats[STAT_MAX_HEALTH] / 1.1)
-					{
-						ent->health = client->ps.stats[STAT_MAX_HEALTH] / 1.1;
-					}
-				}
+				ent->health = client->ps.stats[STAT_MAX_HEALTH];
 			}
-
 		}
 		else if (ent->health > client->ps.stats[STAT_MAX_HEALTH])               // count down health when over max
 		{
@@ -1011,8 +1003,30 @@ void G_FallDamage(gentity_t *ent, int event)
 	}
 	else
 	{
-		damage = 5; // never used
+		damage = 5; // EV_FALL_SHORT - only used for g_goomba, a harmless landing otherwise
 	}
+
+	// g_goomba: landing on another player hurts that player instead of the faller
+	if (g_goomba.integer > 0 && event != EV_FALL_NDIE && ent->health > 0)
+	{
+		int       slot   = ent->s.groundEntityNum;
+		gentity_t *target = (slot >= 0 && slot < MAX_CLIENTS) ? &g_entities[slot] : NULL;
+
+		if (target && target->client && target->takedamage && target->health > 0
+		    && target->client->ps.pm_type != PM_DEAD
+		    && target->client->sess.sessionTeam != ent->client->sess.sessionTeam)
+		{
+			target->pain_debounce_time = level.time + 200; // no normal pain sound
+			G_Damage(target, ent, ent, NULL, NULL, damage * g_goomba.integer, 0, MOD_GOOMBA);
+			return;
+		}
+	}
+
+	if (event == EV_FALL_SHORT)
+	{
+		return;
+	}
+
 	ent->pain_debounce_time = level.time + 200; // no normal pain sound
 	G_Damage(ent, NULL, NULL, NULL, NULL, damage, 0, MOD_FALLING);
 }
@@ -1042,7 +1056,7 @@ void ClientEvents(gentity_t *ent, int oldEventSequence)
 		switch (event)
 		{
 		case EV_FALL_NDIE:
-		//case EV_FALL_SHORT:
+		case EV_FALL_SHORT:
 		case EV_FALL_DMG_10:
 		case EV_FALL_DMG_15:
 		case EV_FALL_DMG_25:
@@ -1052,6 +1066,7 @@ void ClientEvents(gentity_t *ent, int oldEventSequence)
 			ent->client->pmext.shoved = qfalse;
 			break;
 		case EV_FIRE_WEAPON_MG42:
+			G_RemoveSpawnShield(ent);
 			// reset player disguise on firing mounted mg
 			ent->client->ps.powerups[PW_OPS_DISGUISED] = 0;
 			ent->client->disguiseClientNum             = -1;
@@ -1071,6 +1086,8 @@ void ClientEvents(gentity_t *ent, int oldEventSequence)
 			{
 				break;
 			}
+
+			G_RemoveSpawnShield(ent);
 
 			// reset player disguise on firing tank mg
 			ent->client->ps.powerups[PW_OPS_DISGUISED] = 0;
@@ -1096,6 +1113,7 @@ void ClientEvents(gentity_t *ent, int oldEventSequence)
 			}
 			break;
 		case EV_FIRE_WEAPON_AAGUN:
+			G_RemoveSpawnShield(ent);
 			// reset player disguise on firing aagun
 			ent->client->ps.powerups[PW_OPS_DISGUISED] = 0;
 			ent->client->disguiseClientNum             = -1;
@@ -1374,7 +1392,7 @@ void ClientThink_real(gentity_t *ent)
 	{
 		client->ps.pm_type = PM_NOCLIP;
 	}
-	else if (client->ps.stats[STAT_HEALTH] <= 0) // dead
+	else if (client->ps.stats[STAT_HEALTH] <= 0 || (client->ps.eFlags & EF_PLAYDEAD)) // dead or playing dead
 	{
 		client->ps.pm_type = PM_DEAD;
 	}
@@ -1399,6 +1417,22 @@ void ClientThink_real(gentity_t *ent)
 	if (client->speedScale)                  // Goalitem speed scale
 	{
 		client->ps.speed *= (client->speedScale * 0.01);
+	}
+
+	// g_dragCorpse: while dragging a wounded player the actor can't outrun the pulled body.
+	// pmove scales ps.speed by runSpeedScale (or sprintSpeedScale when sprinting), so sprinting is
+	// disabled and ps.speed is chosen so that the real running speed equals DRAGCORPSE_ACTOR_SPEED
+	if (client->dragCorpseTime && level.time - client->dragCorpseTime < 150)
+	{
+		float runScale = client->ps.runSpeedScale > 0.f ? client->ps.runSpeedScale : 1.f;
+		float maxSpeed = DRAGCORPSE_ACTOR_SPEED / runScale;
+
+		ucmd->buttons &= ~BUTTON_SPRINT;
+
+		if (client->ps.speed > maxSpeed)
+		{
+			client->ps.speed = maxSpeed;
+		}
 	}
 
 	// set up for pmove
@@ -2369,7 +2403,10 @@ void ClientEndFrame(gentity_t *ent)
 		ent->r.contents = CONTENTS_CORPSE;
 	}
 
-	if (ent->health > 0 && ent->r.contents == CONTENTS_CORPSE && !(ent->s.eFlags & EF_MOUNTEDTANK))
+	// keeps the fake corpse of a player playing dead in place (or removes it)
+	G_PlayDeadFrame(ent);
+
+	if (ent->health > 0 && ent->r.contents == CONTENTS_CORPSE && !(ent->s.eFlags & EF_MOUNTEDTANK) && !(ent->client->ps.eFlags & EF_PLAYDEAD))
 	{
 		WolfReviveBbox(ent);
 	}

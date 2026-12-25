@@ -2833,6 +2833,22 @@ void CG_Player(centity_t *cent)
 		return;
 	}
 
+	// g_playDead: the server leaves a fake corpse (ET_CORPSE) behind and hides the player entity.
+	// The predicted local player entity is built from the playerstate though (CG_AddPacketEntities),
+	// so it would be drawn as a second, animated 'wounded' body (third person / mirrors) - skip it.
+	if (cent->currentState.eType == ET_PLAYER && (cent->currentState.eFlags & EF_PLAYDEAD))
+	{
+		return;
+	}
+
+	// g_playDead: the fake corpse is hidden from the player who is playing dead (first person only, in third
+	// person the camera is outside and he sees it like everybody else), everybody else still sees it
+	if (cent->currentState.eType == ET_CORPSE && (cent->currentState.eFlags & EF_PLAYDEAD)
+	    && cent->currentState.clientNum == cg.snap->ps.clientNum && !cg.renderingThirdPerson)
+	{
+		return;
+	}
+
 	// the client number is stored in clientNum.  It can't be derived
 	// from the entity number, because a single client may have
 	// multiple corpses on the level using the same clientinfo

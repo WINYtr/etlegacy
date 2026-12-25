@@ -54,15 +54,21 @@ typedef enum
 #define PM_FIXEDPHYSICS         cgs.fixedphysics
 #define PM_FIXEDPHYSICSFPS      cgs.fixedphysicsfps
 #define PM_PRONEDELAY           cgs.pronedelay
+#define PM_DOUBLEJUMP           cgs.doubleJump
+#define PM_DJHEIGHT             cgs.djHeight
 
 #else
 extern vmCvar_t g_fixedphysics;
 extern vmCvar_t g_fixedphysicsfps;
 extern vmCvar_t g_pronedelay;
+extern vmCvar_t g_doubleJump;
+extern vmCvar_t g_DJHeight;
 
 #define PM_FIXEDPHYSICS         g_fixedphysics.integer
 #define PM_FIXEDPHYSICSFPS      g_fixedphysicsfps.integer
 #define PM_PRONEDELAY           g_pronedelay.integer
+#define PM_DOUBLEJUMP           g_doubleJump.integer
+#define PM_DJHEIGHT             g_DJHeight.value
 
 #endif
 
@@ -1250,6 +1256,83 @@ static void PM_FlyMove(void)
 }
 
 /**
+ * @brief PM_CheckAirJump
+ *
+ * Mid-air double jump (see g_doubleJump and g_DJHeight).
+ * Mode 1: one extra jump per airtime, at any moment of the flight.
+ * Mode 2: one extra jump per airtime, only while the player is still moving upwards.
+ * The jump velocity is the regular JUMP_VELOCITY scaled by g_DJHeight.
+ *
+ * @return qtrue if the player performed a double jump
+ */
+static qboolean PM_CheckAirJump(void)
+{
+	playerState_t *ps = pm->ps;
+	float         height;
+
+	if (!PM_DOUBLEJUMP)
+	{
+		return qfalse;
+	}
+
+	// no double jump when prone, right after spawning or if it was already used in this airtime
+	if ((ps->eFlags & EF_PRONE) || (ps->pm_flags & (PMF_RESPAWNED | PMF_DOUBLEJUMPED)))
+	{
+		return qfalse;
+	}
+
+	// mode 2 only allows the jump while the player is still moving upwards
+	if (PM_DOUBLEJUMP == 2 && !(ps->velocity[2] > 0))
+	{
+		return qfalse;
+	}
+
+	if (pm->cmd.upmove < 10)
+	{
+		// not holding jump
+		return qfalse;
+	}
+
+	// keep a finite range safeguard for invalid (e.g. not yet received) height values
+	height = PM_DJHEIGHT;
+	if (!(height >= -1.0e30f && height <= 1.0e30f))
+	{
+		return qfalse;
+	}
+
+	// must wait for jump to be released
+	if (ps->pm_flags & PMF_JUMP_HELD)
+	{
+		// clear upmove so cmdscale doesn't lower running speed
+		pm->cmd.upmove = 0;
+		return qfalse;
+	}
+
+	ps->pm_flags |= PMF_JUMP_HELD | PMF_DOUBLEJUMPED;
+
+	ps->groundEntityNum = ENTITYNUM_NONE;
+	ps->velocity[2]     = JUMP_VELOCITY * height;
+
+	PM_PlayJumpAnim();
+
+	// same sprint cost and jump time bookkeeping as a regular jump
+	if (!(pm->cmd.serverTime - pm->pmext->jumpTime < PM_JUMP_DELAY))
+	{
+		pm->pmext->sprintTime -= 2500;
+		if (pm->pmext->sprintTime < 0)
+		{
+			pm->pmext->sprintTime = 0;
+		}
+
+		pm->pmext->jumpTime = pm->cmd.serverTime;
+	}
+
+	ps->jumpTime = pm->cmd.serverTime;
+
+	return qtrue;
+}
+
+/**
  * @brief PM_AirMove
  */
 static void PM_AirMove(void)
@@ -1260,6 +1343,18 @@ static void PM_AirMove(void)
 	float     wishspeed;
 	float     scale;
 	usercmd_t cmd;
+
+	if (PM_CheckAirJump())
+	{
+		// jumped away
+		pml.groundPlane = qfalse;
+		pml.walking     = qfalse;
+
+		if (pm->waterlevel > 1)
+		{
+			PM_WaterMove();
+		}
+	}
 
 	PM_Friction();
 
@@ -1939,6 +2034,9 @@ static void PM_GroundTrace(void)
 
 	pml.groundPlane = qtrue;
 	pml.walking     = qtrue;
+
+	// touching the ground makes the double jump available again
+	pm->ps->pm_flags &= ~PMF_DOUBLEJUMPED;
 
 	// hitting solid ground will end a waterjump
 	if (pm->ps->pm_flags & PMF_TIME_WATERJUMP)
@@ -3448,8 +3546,8 @@ static void PM_Weapon(void)
 		return;
 	}
 
-	// check for dead player
-	if (pm->ps->stats[STAT_HEALTH] <= 0)
+	// check for dead player or a player playing dead (g_playDead), no shooting, reloading or switching while pretending to be dead
+	if (pm->ps->stats[STAT_HEALTH] <= 0 || (pm->ps->eFlags & EF_PLAYDEAD))
 	{
 		if (!(pm->ps->pm_flags & PMF_LIMBO))
 		{
@@ -5107,7 +5205,7 @@ void PmoveSingle(pmove_t *pmove)
 		}
 	}
 
-	if (!(pm->ps->pm_flags & PMF_RESPAWNED) &&
+	if (!(pm->ps->pm_flags & PMF_RESPAWNED) && !(pm->ps->eFlags & EF_PLAYDEAD) &&
 	    ((pm->ps->pm_type != PM_INTERMISSION) && (pm->ps->pm_type != PM_NOCLIP)))
 	{
 		// check for ammo

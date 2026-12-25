@@ -40,6 +40,7 @@ extern vmCvar_t cg_bobbing;
 extern vmCvar_t cg_swingSpeed;
 extern vmCvar_t cg_shadows;
 extern vmCvar_t cg_gibs;
+extern vmCvar_t cg_gibTime;
 extern vmCvar_t cg_draw2D;
 extern vmCvar_t cg_drawCrosshair;
 extern vmCvar_t cg_drawCrosshairFade;
@@ -161,6 +162,7 @@ extern vmCvar_t cg_autoReload;
 extern vmCvar_t cg_bloodDamageBlend;
 extern vmCvar_t cg_bloodFlash;
 extern vmCvar_t cg_bloodFlashTime;
+extern vmCvar_t cg_damageKick;
 extern vmCvar_t cg_bloodForcePuffsForDamage;
 extern vmCvar_t cg_noAmmoAutoSwitch;
 extern vmCvar_t cg_printObjectiveInfo;
@@ -263,6 +265,7 @@ extern vmCvar_t cg_debugBullets;
 
 // scoreboard
 extern vmCvar_t cg_scoreboard;
+extern vmCvar_t cg_sortByKills;
 extern vmCvar_t cg_disableScoreboards;
 
 extern vmCvar_t cg_quickchat;
@@ -288,6 +291,7 @@ extern vmCvar_t cg_customFont1;
 extern vmCvar_t cg_customFont2;
 
 extern vmCvar_t cg_drawSpawnpoints;
+extern vmCvar_t cg_artilleryHints;
 extern vmCvar_t cg_useCvarCrosshair;
 extern vmCvar_t cg_crosshairSize;
 extern vmCvar_t cg_crosshairAlpha;

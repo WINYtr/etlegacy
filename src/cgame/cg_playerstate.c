@@ -125,6 +125,13 @@ void CG_DamageFeedback(int yawByte, int pitchByte, int damage)
 		vd->damageY = front;
 	}
 
+	// cg_damageKick 0: no view shake, blood splats and hit direction are still shown
+	if (!cg_damageKick.integer)
+	{
+		cg.v_dmg_roll  = 0;
+		cg.v_dmg_pitch = 0;
+	}
+
 	// don't let the screen flashes vary as much
 	if (kick > 10)
 	{

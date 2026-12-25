@@ -255,6 +255,7 @@ static int Team_TouchOurFlag(gentity_t *ent, gentity_t *other, int team)
 
 		// reward player for returning objective item
 		G_AddSkillPoints(other, SK_BATTLE_SENSE, 5.f, "objective returned");
+		G_Endstats_Objective(other->s.number, qfalse);
 
 		// 'Team_ResetFlag' will remove this entity, we must return 0!
 		Team_FlagSound(ent, team, TEAM_FLAG_STATE_RETURNED);
@@ -279,6 +280,7 @@ static int Team_TouchEnemyFlag(gentity_t *ent, gentity_t *other, int team)
 	gentity_t *tmp;
 
 	ent->s.density--;
+	G_Endstats_Objective(other->s.number, qtrue);
 
 	// hey, its not our flag, pick it up
 	tmp         = ent->parent;

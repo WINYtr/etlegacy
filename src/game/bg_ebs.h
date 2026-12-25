@@ -66,7 +66,7 @@ void        EBS_ValidateTestPayload(entityBitStream_t *ebs);
 
 // ET_EBS_FIRETEAM fields sizes
 #define EBS_FT_VERSION_SIZE 4
-#define EBS_FT_SLOTMASK_SIZE 6
+#define EBS_FT_SLOTMASK_SIZE 20
 
 #define EBS_FT_CLIENTNUM_SIZE 6
 #define EBS_FT_HEALTH_SIZE 9

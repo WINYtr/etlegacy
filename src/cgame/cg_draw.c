@@ -5547,6 +5547,72 @@ static void CG_DrawEnvironmentalAwareness()
 }
 
 /**
+ * @brief CG_DrawArtilleryHint - flashes a warning icon while friendly artillery shells are about to land nearby (g_artilleryHints)
+ * @details The flash gets faster the closer the player is to the target of a shell fired by his own team.
+ */
+static void CG_DrawArtilleryHint(void)
+{
+	int    i, team, period = 0;
+	vec4_t color = { 1.f, 1.f, 1.f, 0.f };
+
+	if (!cg_artilleryHints.integer || !cg.snap || cgs.media.mortarTarget <= 0)
+	{
+		return;
+	}
+
+	team = cg.snap->ps.persistant[PERS_TEAM];
+
+	if ((team != TEAM_AXIS && team != TEAM_ALLIES) || (cg.snap->ps.pm_flags & PMF_LIMBO))
+	{
+		return;
+	}
+
+	// the server can disable the hints for everybody
+	if (!Q_atoi(Info_ValueForKey(CG_ConfigString(CS_SERVERINFO), "g_artilleryHints")))
+	{
+		return;
+	}
+
+	for (i = 0; i < cg.snap->numEntities; i++)
+	{
+		const entityState_t *es = &cg.snap->entities[i];
+		vec3_t              origin;
+		float               dx, dy, distance;
+		int                 shellPeriod;
+
+		if (es->eType != ET_MISSILE || es->weapon != WP_ARTY || es->teamNum != team)
+		{
+			continue;
+		}
+
+		// shells fall from the sky, only the position on the ground plane matters
+		BG_EvaluateTrajectory(&es->pos, cg.time, origin, qfalse, es->effect2Time);
+
+		dx       = cg.predictedPlayerState.origin[0] - origin[0];
+		dy       = cg.predictedPlayerState.origin[1] - origin[1];
+		distance = sqrtf(dx * dx + dy * dy);
+
+		shellPeriod = distance < 400.f ? 150 : (distance < 576.f ? 300 : 0);
+
+		if (shellPeriod && (!period || shellPeriod < period))
+		{
+			period = shellPeriod;
+		}
+	}
+
+	if (!period)
+	{
+		return;
+	}
+
+	color[3] = ((float)sin((double)cg.time / period) * 0.5f + 0.5f) * 0.5f;
+
+	trap_R_SetColor(color);
+	CG_DrawPic(302 + cgs.wideXoffset, 320, 36, 36, cgs.media.mortarTarget);
+	trap_R_SetColor(NULL);
+}
+
+/**
  * @brief CG_Draw2D
  */
 static void CG_Draw2D(void)
@@ -5602,6 +5668,7 @@ static void CG_Draw2D(void)
 	{
 		CG_DrawFlashBlendBehindHUD();
 		CG_DrawEnvironmentalAwareness();
+		CG_DrawArtilleryHint();
 
 		if (cg_drawStatus.integer)
 		{

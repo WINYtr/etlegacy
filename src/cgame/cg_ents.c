@@ -649,6 +649,11 @@ qboolean CG_PlayerSeesItem(playerState_t *ps, entityState_t *item, int atTime, i
  */
 static int CG_PlayerCanPickupWeapon(int clientNum, weapon_t weapon)
 {
+	if (cgs.unlockWeapons)
+	{
+		return BG_WeaponIsPrimaryForAnyClass(weapon);
+	}
+
 	return BG_ClassHasWeapon(GetPlayerClassesData(TEAM_AXIS, cgs.clientinfo[clientNum].cls), weapon) ||
 	       BG_ClassHasWeapon(GetPlayerClassesData(TEAM_ALLIES, cgs.clientinfo[clientNum].cls), weapon);
 }
@@ -1322,7 +1327,7 @@ static void CG_Missile(centity_t *cent)
 			// add dynamite counter to floating string list
 			if (cgs.clientinfo[cg.clientNum].shoutcaster)
 			{
-				timer = va("%i", 30 - (cg.time - cent->currentState.effect1Time) / 1000);
+				timer = va("%i", cgs.dynamiteTime / 1000 - (cg.time - cent->currentState.effect1Time) / 1000);
 				CG_EntityFloatText(cent, timer, 8);
 			}
 		}

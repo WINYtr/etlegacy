@@ -3825,6 +3825,12 @@ static const char *gameConsoleCommand[] =
 	"entitylist",
 	"csinfo",
 	"forceteam",
+	"putteam",                            // added: tab completion for game-side putteam
+	"rename",                             // added: tab completion for game-side rename
+	"putclass",                           // added: tab completion for game-side putclass
+	"putweapon",                          // added: tab completion for game-side putweapon
+	"setplaydead",                        // added: tab completion for game-side setplaydead
+	"botlock",                            // added: tab completion for game-side botlock																					 
 	"game_memory",
 	"addip",
 	"removeip",
@@ -3851,9 +3857,8 @@ static const char *gameConsoleCommand[] =
 	"revive",
 	"kick",                                // moved from engine
 	"clientkick",
-#ifdef FEATURE_OMNIBOT
+	// no FEATURE_OMNIBOT guard: CMake only defines it for qagame, not for cgame
 	"bot",
-#endif
 	"cp",
 	"reloadConfig",
 	"loadConfig",
@@ -3996,10 +4001,90 @@ qboolean CG_ConsoleCommand(void)
 	return qfalse;
 }
 
+/**
+ * @brief Sub commands of the "bot" console command (Omni-bot), used for tab completion.
+ *        Built from omnibot_et.dll (native commands, waypoint_*) and the
+ *        Commands["..."] entries of the omni-bot .gm scripts. Keep it in sync when
+ *        new commands are added to the scripts/dll.
+ */
+static const char *botSubCommands[] =
+{
+	"ab", "addbot", "aim_debug_reload", "aim_pos", "autosave", "balanceteams", "botgoal", "botsperhuman",
+	"botteam", "botwar", "bvp", "campnext", "campstart", "cg", "cleargoalflags", "cvp", "cwn",
+	"dbg_goalavailability", "dbg_mapscripts", "dbg_scriptgoals", "debugbot", "debugtriggers", "dg",
+	"difficulty", "dist", "dontshoot", "draw_goalrange", "draw_goalroutes", "draw_goals", "draw_oids",
+	"draw_paththrough", "draw_spawns", "drawblocktests", "drawtriggers", "dump_autocomplete", "dumpglobals",
+	"dwoff", "dwon", "entitylist", "eob", "fgp", "fgs", "fix_waterwps", "ft_controls", "goal_create",
+	"goal_delete", "goal_echo", "goal_edit", "goal_editx", "goal_exp", "goal_finish", "goal_help",
+	"goal_load", "goal_move", "goal_removeall", "goal_save", "goal_setproperty", "help", "humanteam", "idt",
+	"initialdelaytime", "ip", "keepbot", "kg", "kickall", "kickbot", "kt", "makegm", "makemapgm",
+	"makemapgoallist", "maketestmapgm", "maxbots", "maxxp", "minbots", "minformobilemg", "minformortar",
+	"moveskill", "mypos", "mywpmode", "nav_benchmarkgetnavpoint", "nav_benchmarkpathfinder",
+	"nav_logfailedpath", "nav_resaveall", "nav_showfailedpath", "numthreads", "plantnext", "plantstart",
+	"print_filesystem", "printfs", "reload_weapons", "resetxp", "revision", "rollcall", "sag",
+	"saveplayerpos", "saveusepoint", "script_collect", "script_debug", "script_docs", "script_run",
+	"script_runfile", "script_stats", "sei", "sendtrigger", "sg", "sgi", "sgn", "sgo", "show_bb",
+	"show_goalroutes", "show_goals", "showactive", "showentityinfo", "showevents", "showgroup",
+	"showweapons", "spp", "stresstest", "stucknext", "stuckstart", "sup", "sysusage", "table_members",
+	"testbot", "testbotroles", "testmap", "testme", "testvoice", "testwin", "time", "trace_pos", "tracearty",
+	"tracebox", "tracetrajectory", "trigger_aimpos", "trigger_bounds", "version", "wab", "warpanybot",
+	"warpbot", "warpto", "warptogoaloffset", "waypoint_add", "waypoint_addflag", "waypoint_addflagx",
+	"waypoint_addx", "waypoint_autobuild", "waypoint_autofeature", "waypoint_autoradius",
+	"waypoint_biconnect", "waypoint_biconnectx", "waypoint_boxselect", "waypoint_boxselectroom",
+	"waypoint_changeradius", "waypoint_clearallflags", "waypoint_clearcon", "waypoint_clearfacing",
+	"waypoint_clearproperty", "waypoint_color", "waypoint_connect", "waypoint_connectx", "waypoint_dcall",
+	"waypoint_del", "waypoint_deleteaxis", "waypoint_delx", "waypoint_export", "waypoint_goto",
+	"waypoint_ground", "waypoint_import", "waypoint_info", "waypoint_load", "waypoint_lockselected",
+	"waypoint_maxradius", "waypoint_minradius", "waypoint_mirror", "waypoint_move", "waypoint_save",
+	"waypoint_select", "waypoint_selected", "waypoint_setdefaultradius", "waypoint_setfacing",
+	"waypoint_setname", "waypoint_setproperty", "waypoint_setradius", "waypoint_shownames",
+	"waypoint_showproperty", "waypoint_slice", "waypoint_split", "waypoint_startover", "waypoint_stats",
+	"waypoint_translate", "waypoint_unlockall", "waypoint_unsplit", "waypoint_view", "waypoint_viewfacing",
+	"wb", "wiki_commands", "wp_check", "wpa", "wpa_autofill", "wpa_clearlimits", "wpa_filla", "wpa_fillb",
+	"wpa_fillbottom", "wpa_fillc", "wpa_filld", "wpa_fillleft", "wpa_fillright", "wpa_filltop",
+	"wpa_setceil", "wpa_setconndist", "wpa_setconnectall", "wpa_setfloor", "wpa_setspread", "wpa_setx",
+	"wpa_sety", "wpa_showaxis", "wpa_showx", "wpa_showy", "wpa_undo", "wt", "wtgo",
+	NULL
+};
+
+/**
+ * @brief Tab completion for "bot <command>" and "bot help <command>"
+ */
+static void CG_BotCommandComplete(void)
+{
+	int  argc = trap_Argc();
+	int  i;
+	char arg1[MAX_TOKEN_CHARS];
+
+	// "bot <tab>" completes the sub command
+	if (argc < 3)
+	{
+		for (i = 0; botSubCommands[i]; i++)
+		{
+			trap_CommandComplete(botSubCommands[i]);
+		}
+		return;
+	}
+
+	// "bot help <command><tab>" completes the sub command as well
+	if (argc == 3)
+	{
+		trap_Argv(1, arg1, sizeof(arg1));
+		if (!Q_stricmp(arg1, "help"))
+		{
+			for (i = 0; botSubCommands[i]; i++)
+			{
+				trap_CommandComplete(botSubCommands[i]);
+			}
+		}
+	}
+}
+
 static commandComplete_t completeFuncs[] =
 {
 	{ "camera",        CG_CameraCommandComplete    },
 	{ "editcomponent", CG_EditHudComponentComplete },
+	{ "bot",           CG_BotCommandComplete       },
 	{ NULL,            NULL                        }
 };
 

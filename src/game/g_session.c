@@ -252,6 +252,59 @@ void G_ClientSwap(gclient_t *client)
 }
 
 /**
+ * @brief Rank of a client when promotion is based on the total XP (g_xpPromotion 1).
+ *        The rank thresholds are taken from g_rankXP1 .. g_rankXP20 and have to be
+ *        reached in order (rank n+1 is only given when rank n is reached as well).
+ * @param[in] client
+ * @return rank 0 (no rank) .. NUM_PROMOTION_RANKS
+ */
+int G_GetXPPromotionRank(gclient_t *client)
+{
+	int   i, rank = 0;
+	float totalXP = 0.f;
+
+	for (i = 0; i < SK_NUM_SKILLS; i++)
+	{
+		totalXP += client->sess.skillpoints[i];
+	}
+
+	for (i = 0; i < NUM_PROMOTION_RANKS; i++)
+	{
+		if (totalXP < (float)g_rankXP[i].integer)
+		{
+			break;
+		}
+
+		rank = i + 1;
+	}
+
+	return rank;
+}
+
+/**
+ * @brief Updates the rank of a client after its XP has changed (XP based promotion only)
+ *        and informs everybody if the rank has changed.
+ * @param[in,out] ent
+ */
+void G_UpdateXPPromotion(gentity_t *ent)
+{
+	int newRank;
+
+	if (!g_xpPromotion.integer || !ent || !ent->client)
+	{
+		return;
+	}
+
+	newRank = G_GetXPPromotionRank(ent->client);
+
+	if (newRank != ent->client->sess.rank)
+	{
+		ent->client->sess.rank = newRank;
+		ClientUserinfoChanged(ent - g_entities);
+	}
+}
+
+/**
  * @brief G_CalcRank
  * @param[in,out] client
  */
@@ -297,6 +350,12 @@ void G_CalcRank(gclient_t *client)
 		{
 			client->sess.rank = 10;
 		}
+	}
+
+	// promotion by total XP instead of skill levels
+	if (g_xpPromotion.integer)
+	{
+		client->sess.rank = G_GetXPPromotionRank(client);
 	}
 }
 

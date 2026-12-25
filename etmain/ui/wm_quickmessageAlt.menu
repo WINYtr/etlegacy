@@ -80,13 +80,15 @@ menuDef {																										\
 
 QM_MENU_START( "wm_quickmessageAlt" )
 
-	QM_MENU_ITEM_TEAM( 	_("1. Statements"), 	close wm_quickmessageAlt; 	open wm_quickstatements_alt, 	"1", 0 )
-	QM_MENU_ITEM_TEAM( 	_("2. Requests"), 		close wm_quickmessageAlt; 	open wm_quickrequests_alt, 		"2", 1 )
-	QM_MENU_ITEM_TEAM( 	_("3. Commands"), 		close wm_quickmessageAlt; 	open wm_quickcommand_alt, 		"3", 2 )
-	QM_MENU_ITEM_TEAM( 	_("4. Talk"),		 	close wm_quickmessageAlt; 	open wm_quickmisc_alt, 			"4", 3 )
-	QM_MENU_ITEM( 		_("5. Global"),		 	close wm_quickmessageAlt; 	open wm_quickglobal_alt, 		"5", 4 )
-	QM_MENU_ITEM_TEAM( 	_("6. Function"), 		exec "wm_sayPlayerClass"; 	close wm_quickmessageAlt,		"6", 5 )
-	QM_MENU_ITEM_TEAM( 	_("7. Objectives"), 	close wm_quickmessageAlt; 	open wm_quickobjectives_alt, 	"7", 6 )
+	QM_MENU_ITEM_TEAM( 	_("1. Statements"), 			close wm_quickmessageAlt; 	open wm_quickstatements_alt, 	"1", 0 )
+	QM_MENU_ITEM_TEAM( 	_("2. Requests"), 				close wm_quickmessageAlt; 	open wm_quickrequests_alt, 		"2", 1 )
+	QM_MENU_ITEM_TEAM( 	_("3. Commands"), 				close wm_quickmessageAlt; 	open wm_quickcommand_alt, 		"3", 2 )
+	QM_MENU_ITEM_TEAM( 	_("4. Talk"),		 			close wm_quickmessageAlt; 	open wm_quickmisc_alt, 			"4", 3 )
+	QM_MENU_ITEM( 		_("5. Global"),		 			close wm_quickmessageAlt; 	open wm_quickglobal_alt, 		"5", 4 )
+	QM_MENU_ITEM_TEAM( 	_("6. Function"), 				exec "wm_sayPlayerClass"; 	close wm_quickmessageAlt,		"6", 5 )
+	QM_MENU_ITEM_TEAM( 	_("7. Objectives"), 			close wm_quickmessageAlt; 	open wm_quickobjectives_alt,	"7", 6 )
+	QM_MENU_ITEM_TEAM(  _("8. FireTeam Commands 1"),	close wm_quickmessageAlt;	open wm_ft1_alt,				"8", 7 )
+	QM_MENU_ITEM_TEAM(  _("9. FireTeam Commands 2"),	close wm_quickmessageAlt;	open wm_ft2_alt,				"9", 8 )
 
 QM_MENU_END
 
@@ -181,3 +183,35 @@ QM_MENU_START( "wm_quickobjectives_alt" )
 	QM_MENU_ITEM_TEAM( _("0. Escort Vehicle"),				exec "VoiceTeamChat EscortVehicle";				close wm_quickobjectives_alt,	"0", 9 )
 
 QM_MENU_END
+
+QM_MENU_START( "wm_ft1_alt" )
+
+	QM_MENU_ITEM_TEAM( _("1. Attack"),					exec "VoiceTeamChat FTAttack";				close wm_ft1_alt,	"1", 0 )
+	QM_MENU_ITEM_TEAM( _("2. Fall Back"),				exec "VoiceTeamChat FTFallBack";			close wm_ft1_alt,	"2", 1 )
+	QM_MENU_ITEM_TEAM( _("3. Revive Me"),				exec "VoiceTeamChat FTReviveMe";			close wm_ft1_alt,	"3", 2 )
+	QM_MENU_ITEM_TEAM( _("4. Revive Team Mate"),		exec "VoiceTeamChat FTReviveTeamMate";		close wm_ft1_alt,	"4", 3 )
+	QM_MENU_ITEM_TEAM( _("5. Heal Me"),					exec "VoiceTeamChat FTHealMe";				close wm_ft1_alt,	"5", 4 )
+	QM_MENU_ITEM_TEAM( _("6. Heal Squad"),				exec "VoiceTeamChat FTHealSquad";			close wm_ft1_alt,	"6", 5 )
+	QM_MENU_ITEM_TEAM( _("7. Resupply Me"),				exec "VoiceTeamChat FTResupplyMe";			close wm_ft1_alt,	"7", 6 )
+	QM_MENU_ITEM_TEAM( _("8. Resupply Squad"),			exec "VoiceTeamChat FTResupplySquad";		close wm_ft1_alt,	"8", 7 )
+	QM_MENU_ITEM_TEAM( _("9. Call Airstrike"),			exec "VoiceTeamChat FTCallAirstrike";		close wm_ft1_alt,	"9", 8 )
+	QM_MENU_ITEM_TEAM( _("0. Call Artillery"),			exec "VoiceTeamChat FTCallArtillery";		close wm_ft1_alt,	"0", 9 )
+
+QM_MENU_END
+
+QM_MENU_START( "wm_ft2_alt" )
+	
+	QM_MENU_ITEM_TEAM( _("1. Infiltrate"),				exec "VoiceTeamChat FTinfiltrate";			close wm_ft2_alt,	"1", 0 )
+	QM_MENU_ITEM_TEAM( _("2. Go Undercover"),			exec "VoiceTeamChat FTGoUnderCover";		close wm_ft2_alt,	"2", 1 )
+	QM_MENU_ITEM_TEAM( _("3. Explore Area"),			exec "VoiceTeamChat FTExploreArea";			close wm_ft2_alt,	"3", 2 )
+	QM_MENU_ITEM_TEAM( _("4. Provide Sniper Cover"),	exec "VoiceTeamChat FTProvideSniperCover";	close wm_ft2_alt,	"4", 3 )
+	QM_MENU_ITEM_TEAM( _("5. Check Landmines"),			exec "VoiceTeamChat FTCheckLandmines";		close wm_ft2_alt,	"5", 4 )
+	QM_MENU_ITEM_TEAM( _("6. Disarm Landmines"),		exec "VoiceTeamChat FTDisarmLandmines";		close wm_ft2_alt,	"6", 5 )
+	QM_MENU_ITEM_TEAM( _("7. Deploy Landmines"),		exec "VoiceTeamChat FTDeployLandmines";		close wm_ft2_alt,	"7", 6 )
+	QM_MENU_ITEM_TEAM( _("8. Repair Objective"),		exec "VoiceTeamChat FTRepairObjective";		close wm_ft2_alt,	"8", 7 )
+	QM_MENU_ITEM_TEAM( _("9. Construct Objective"),		exec "VoiceTeamChat FTConstructObjective";	close wm_ft2_alt,	"9", 8 )
+	QM_MENU_ITEM_TEAM( _("0. Destroy Objective"),		exec "VoiceTeamChat FTDestroyObjective";	close wm_ft2_alt,	"0", 9 )
+	QM_MENU_ITEM_TEAM( _("-. Deploy Mortar"),			exec "VoiceTeamChat FTMortar";				close wm_ft2_alt,	"-", 10 )
+
+QM_MENU_END
+	

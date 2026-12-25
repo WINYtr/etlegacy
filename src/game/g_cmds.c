@@ -405,14 +405,16 @@ qboolean G_SendScore_Add(gentity_t *ent, int i, char *buf, int bufsize)
 
 	Com_sprintf(entry,
 	            sizeof(entry),
-	            " %i %i %i %i %i %i %i",
+	            " %i %i %i %i %i %i %i %i %i",
 	            level.sortedClients[i],
 	            totalXP,
 	            ping,
 	            (level.intermissiontime - cl->pers.enterTime) / 60000,
 	            g_entities[level.sortedClients[i]].s.powerups,
 	            miscFlags,
-	            respawnsLeft
+	            respawnsLeft,
+	            cl->sess.kills,  // scoreboard K/D column (cgame: CG_ParseScore)
+	            cl->sess.deaths
 	            );
 
 	if ((strlen(buf) + strlen(entry) + 1) > bufsize)
@@ -425,14 +427,29 @@ qboolean G_SendScore_Add(gentity_t *ent, int i, char *buf, int bufsize)
 }
 
 /**
+ * Max clients per score command.
+ * The engine tokenizer handles at most 256 tokens (MAX_STRING_TOKENS) per command,
+ * and tokens beyond that are silently dropped, which breaks the client side parsing.
+ * sc0 uses 4 header tokens, sc1/sc2 use 2, and every client entry has 9 values:
+ * 4 + 28 * 9 = 256
+ */
+#define SCORE_CMD_MAX_CLIENTS 28
+
+/**
+ * Number of score commands (sc0, sc1, sc2) -> up to 3 * 28 = 84 clients.
+ * The cgame side must know every command (see CG_ServerCommand).
+ */
+#define SCORE_CMD_MAX_COMMANDS 3
+
+/**
  * @brief Sends current scoreboard information
  * @param[in] ent
  */
 void G_SendScore(gentity_t *ent)
 {
-	int i         = 0;
-	int numSorted = level.numConnectedClients; // send the latest information on all clients
-	int count     = 0;
+	int  i         = 0;
+	int  numSorted = level.numConnectedClients; // send the latest information on all clients
+	int  cmdNum;
 	// commands over 1022 will crash the client, so they're
 	// pruned in trap_SendServerCommand()
 	// 1022 -32 for the startbuffer -3 for the clientNum
@@ -449,56 +466,51 @@ void G_SendScore(gentity_t *ent)
 	}
 #endif
 
-	Q_strncpyz(startbuffer, va(
-				   "sc0 %i %i",
-				   level.teamScores[TEAM_AXIS],
-				   level.teamScores[TEAM_ALLIES]),
-	           sizeof(startbuffer));
-
-	// keep adding scores to the sc0 command until we fill
-	// up the buffer.  Any scores that are left will be
-	// added on to the sc1 command.
-	for (; i < numSorted; ++i)
+	// keep adding scores to the sc0 command until it is full (token or byte limit).
+	// Any scores that are left are added to sc1, and then to sc2.
+	for (cmdNum = 0; cmdNum < SCORE_CMD_MAX_COMMANDS; cmdNum++)
 	{
-		// the old version of SendScore() did this.  I removed it
-		// originally because it seemed like an unneccessary hack.
-		// perhaps it is necessary for compat with CG_Argv()?
-		if (count == 33)
+		int count = 0;
+
+		*buffer = '\0';
+
+		if (cmdNum == 0)
+		{
+			Q_strncpyz(startbuffer, va(
+						   "sc0 %i %i",
+						   level.teamScores[TEAM_AXIS],
+						   level.teamScores[TEAM_ALLIES]),
+			           sizeof(startbuffer));
+		}
+		else
+		{
+			Q_strncpyz(startbuffer, va("sc%i", cmdNum), sizeof(startbuffer));
+		}
+
+		for (; i < numSorted && count < SCORE_CMD_MAX_CLIENTS; ++i)
+		{
+			if (!G_SendScore_Add(ent, i, buffer, sizeof(buffer)))
+			{
+				break; // byte limit reached, the rest goes to the next command
+			}
+			count++;
+		}
+
+		// sc0 is always sent, later commands only if they carry clients
+		if (cmdNum > 0 && !count)
 		{
 			break;
 		}
-		if (!G_SendScore_Add(ent, i, buffer, sizeof(buffer)))
+
+		trap_SendServerCommand(ent - g_entities, va("%s %i%s", startbuffer, count, buffer));
+
+		if (i >= numSorted)
 		{
-			break;
+			return;
 		}
-		count++;
-	}
-	trap_SendServerCommand(ent - g_entities, va("%s %i%s", startbuffer, count, buffer));
-
-	if (i == numSorted)
-	{
-		return;
 	}
 
-	count        = 0;
-	*buffer      = '\0';
-	*startbuffer = '\0';
-	Q_strncpyz(startbuffer, "sc1", sizeof(startbuffer));
-	for (; i < numSorted; ++i)
-	{
-		if (!G_SendScore_Add(ent, i, buffer, sizeof(buffer)))
-		{
-			G_Printf("ERROR: G_SendScore() buffer overflow\n");
-			break;
-		}
-		count++;
-	}
-	if (!count)
-	{
-		return;
-	}
-
-	trap_SendServerCommand(ent - g_entities, va("%s %i%s", startbuffer, count, buffer));
+	G_Printf("ERROR: G_SendScore() buffer overflow\n");
 }
 
 /**
@@ -4097,6 +4109,275 @@ qboolean G_TankIsMountable(gentity_t *ent, gentity_t *other)
 }
 
 /**
+ * @brief Cmd_PlayDead_f - toggles playing dead (g_playDead)
+ * @details While playing dead the player lies like a wounded player but can't be revived,
+ *          can't shoot, use or pick up anything. Taking enough damage still kills him.
+ * @param[in,out] ent
+ * @param[in] dwCommand
+ * @param[in] value
+ */
+void Cmd_PlayDead_f(gentity_t *ent, unsigned int dwCommand, int value)
+{
+	gclient_t *client = ent->client;
+
+	if (!g_playDead.integer || !client || ent->health <= 0 || (client->ps.pm_flags & PMF_LIMBO)
+	    || (client->sess.sessionTeam != TEAM_AXIS && client->sess.sessionTeam != TEAM_ALLIES))
+	{
+		return;
+	}
+
+	if (client->ps.eFlags & EF_PLAYDEAD)
+	{
+		// getting up needs room to crouch
+		trace_t tr;
+		vec3_t  mins, maxs;
+
+		VectorSet(mins, -18, -18, -24); // same as playerMins
+		VectorSet(maxs, 18, 18, client->ps.crouchMaxZ);
+
+		trap_Trace(&tr, ent->r.currentOrigin, mins, maxs, ent->r.currentOrigin, ent->s.number, MASK_PLAYERSOLID);
+
+		if (tr.startsolid || tr.allsolid)
+		{
+			CP("cp \"Not enough room to get up.\n\" 1");
+			return;
+		}
+
+		client->ps.eFlags   &= ~(EF_PLAYDEAD | EF_DEAD);
+		client->ps.pm_type   = PM_NORMAL;
+		client->ps.pm_flags |= PMF_DUCKED;
+		VectorClear(client->ps.velocity);
+
+		// show the player again and remove the fake corpse
+		G_PlayDeadStop(ent);
+
+		return;
+	}
+
+	// can't start playing dead while busy with something else
+	if (client->ps.pm_type != PM_NORMAL || BG_PlayerMounted(client->ps.eFlags)
+	    || (GetWeaponTableData(ent->s.weapon)->type & WEAPON_TYPE_SET)
+	    || client->ps.weaponDelay || ent->active
+	    || client->ps.groundEntityNum == ENTITYNUM_NONE)
+	{
+		return;
+	}
+
+	client->ps.eFlags   |= EF_PLAYDEAD;
+	client->ps.pm_type   = PM_DEAD;
+	ent->r.contents      = CONTENTS_CORPSE;
+	VectorClear(client->ps.velocity);
+
+	// lies down as a fake corpse, the player entity itself gets hidden
+	G_PlayDeadStart(ent);
+}
+
+/**
+ * @brief G_DragCorpse - pulls a wounded player (waiting for a medic) towards the actor (g_dragCorpse)
+ * @details Horizontal pull only, works in a distance of 40..85 units.
+ * @param[in,out] actor
+ * @param[in,out] body player entity in the wounded state
+ * @return qtrue if the body was pulled
+ */
+static qboolean G_DragCorpse(gentity_t *actor, gentity_t *body)
+{
+	vec3_t direction;
+	float  distance, delta, pullSpeed, frameSec;
+	int    axis;
+
+	if (!g_dragCorpse.integer || !actor || !body || !body->client || actor == body
+	    || body->client->ps.pm_type != PM_DEAD || (body->client->ps.pm_flags & PMF_LIMBO))
+	{
+		return qfalse;
+	}
+
+	// holding +activate on a wounded player slows the actor down, see ClientThink_real
+	actor->client->dragCorpseTime = level.time;
+
+	VectorSubtract(actor->r.currentOrigin, body->r.currentOrigin, direction);
+	direction[2] = 0;
+	distance     = VectorNormalize(direction);
+
+	if (distance < 40.f || distance > 85.f)
+	{
+		return qfalse;
+	}
+
+	// the pull is only an impulse: dead body friction eats it within a few tens of msec, so the body
+	// travels about v^2 / (2 * decel) per server frame and its real speed depends on the server frame rate.
+	// Pick the impulse that makes the body cover (actor speed * margin) per frame, so it always keeps up
+	// with the actor. A body that gets too close (< 40) is simply not pulled until the gap opens again.
+	frameSec  = level.frameTime > 0 ? level.frameTime / 1000.f : 0.05f;
+	pullSpeed = (float)sqrt(2.f * DRAGCORPSE_DECEL * DRAGCORPSE_ACTOR_SPEED * DRAGCORPSE_SPEED_MARGIN * frameSec);
+	pullSpeed = Com_Clamp(110.f, 250.f, pullSpeed);
+
+	for (axis = 0; axis < 2; axis++)
+	{
+		delta = direction[axis] * pullSpeed - body->client->ps.velocity[axis];
+
+		body->s.pos.trDelta[axis]        += delta;
+		body->client->ps.velocity[axis]  += delta;
+	}
+
+	return qtrue;
+}
+
+/**
+ * @brief G_CanisterKick - kicks a grenade / smoke canister / airstrike marker lying in front of the player (g_canisterKick)
+ * @details The value of g_canisterKick is the kick power, 0 or less disables kicking.
+ *          Only the first missile found in front of the player is considered,
+ *          as in the original nitmod implementation.
+ * @param[in,out] actor
+ */
+static void G_CanisterKick(gentity_t *actor)
+{
+	vec3_t    angles, forward, center, mins, maxs;
+	int       entities[MAX_GENTITIES], count, i;
+	gentity_t *missile;
+	int       scale, lift;
+
+	if ((actor->client->ps.pm_flags & PMF_LIMBO)
+	    || actor->client->ps.pm_type == PM_DEAD
+	    || (actor->client->ps.eFlags & EF_PRONE))
+	{
+		return;
+	}
+
+	VectorSet(angles, 0, actor->client->ps.viewangles[YAW], 0);
+	AngleVectors(angles, forward, NULL, NULL);
+	VectorMA(actor->r.currentOrigin, 24, forward, center);
+
+	VectorSet(mins, center[0] - 32, center[1] - 32, center[2] - 24);
+	VectorSet(maxs, center[0] + 32, center[1] + 32, center[2] + 8);
+
+	count = trap_EntitiesInBox(mins, maxs, entities, MAX_GENTITIES);
+
+	for (i = 0; i < count; i++)
+	{
+		missile = &g_entities[entities[i]];
+
+		if (missile->s.eType != ET_MISSILE)
+		{
+			continue;
+		}
+
+		// the first missile ends the search, even if it can't be kicked
+		switch (missile->s.weapon)
+		{
+		case WP_GRENADE_LAUNCHER:
+		case WP_GRENADE_PINEAPPLE:
+		case WP_SMOKE_MARKER:
+		case WP_SMOKE_BOMB:
+			break;
+		default:
+			return;
+		}
+
+		// kick direction follows the view, always with a little upward lift
+		VectorCopy(actor->client->ps.viewangles, angles);
+		if (angles[PITCH] > -15)
+		{
+			angles[PITCH] = -15;
+		}
+		AngleVectors(angles, forward, NULL, NULL);
+
+		scale = g_canisterKick.integer * 10;
+		lift  = g_canisterKick.integer * 2;
+
+		missile->s.pos.trType = TR_GRAVITY;
+		missile->s.pos.trTime = level.time - 50;
+		missile->s.pos.trBase[2] += 30;
+		VectorCopy(missile->s.pos.trBase, missile->r.currentOrigin);
+		missile->s.groundEntityNum = ENTITYNUM_NONE;
+
+		missile->s.pos.trDelta[0] = (int)(forward[0] * scale);
+		missile->s.pos.trDelta[1] = (int)(forward[1] * scale);
+		missile->s.pos.trDelta[2] = (int)(forward[2] * scale + lift);
+
+		// the kicker becomes the owner (credit for the kill), an already armed airstrike marker keeps its owner
+		if (g_canisterKickOwner.integer && (missile->s.weapon != WP_SMOKE_MARKER || !missile->active))
+		{
+			missile->parent     = actor;
+			missile->r.ownerNum = actor->s.number;
+			missile->s.teamNum  = actor->client->sess.sessionTeam;
+		}
+
+		return;
+	}
+}
+
+/**
+ * @brief Do_ClassStealing - stand over a dead teammate and activate to take over his class (g_classChange)
+ * @param[in,out] ent
+ * @param[in,out] traceEnt
+ * @return qtrue if the activation was consumed
+ */
+static qboolean Do_ClassStealing(gentity_t *ent, gentity_t *traceEnt)
+{
+	int newClass;
+
+	if (!g_classChange.integer || ent->health <= 0
+	    || (ent->client->sess.sessionTeam != TEAM_AXIS && ent->client->sess.sessionTeam != TEAM_ALLIES)
+	    || ent->client->ps.powerups[PW_BLUEFLAG] || ent->client->ps.powerups[PW_REDFLAG])
+	{
+		return qfalse;
+	}
+
+	if (traceEnt->s.eType != ET_CORPSE || traceEnt->activator)
+	{
+		return qfalse;
+	}
+
+	newClass = BODY_CLASS(traceEnt);
+
+	// only bodies of teammates (body team is raised by 4 once its uniform/class was taken)
+	if (BODY_TEAM(traceEnt) != ent->client->sess.sessionTeam
+	    || newClass < PC_SOLDIER || newClass > PC_COVERTOPS
+	    || newClass == ent->client->sess.playerType)
+	{
+		return qfalse;
+	}
+
+	if (level.time - BODY_LAST_ACTIVATE(traceEnt) < 50)
+	{
+		return qtrue;
+	}
+
+	if (BODY_VALUE(traceEnt) < 250)
+	{
+		if (BODY_VALUE(traceEnt) == 0)
+		{
+			CPx(ent->s.number, "cp \"Switching class...\" 1");
+		}
+
+		BODY_VALUE(traceEnt)        += 5;
+		BODY_LAST_ACTIVATE(traceEnt) = level.time;
+
+		// drives the progress bar directly, independent of what the cursor hint trace hits
+		ent->client->classChangeHintTime = level.time;
+		ent->client->classChangeHintVal  = BODY_VALUE(traceEnt) > 255 ? 255 : BODY_VALUE(traceEnt);
+		return qtrue;
+	}
+
+	// hint task completed
+	ent->lastTaskAchievedTime = level.time;
+
+	traceEnt->nextthink  = traceEnt->timestamp + BODY_TIME;
+	traceEnt->activator  = ent;
+	BODY_TEAM(traceEnt) += 4;
+
+	G_AddEvent(ent, EV_DISGUISE_SOUND, 0);
+
+	G_ClassStealChange(ent, newClass);
+
+	ent->client->ps.powerups[PW_OPS_DISGUISED] = 0;
+
+	ClientUserinfoChanged(ent->s.clientNum);
+
+	return qtrue;
+}
+
+/**
  * @brief Do_UniformStealing
  * @param[in,out] ent
  * @param[in,out] traceEnt
@@ -4435,6 +4716,11 @@ void Cmd_Activate_f(gentity_t *ent)
 		return;
 	}
 
+	if (ent->client->ps.eFlags & EF_PLAYDEAD)
+	{
+		return;
+	}
+
 	if (ent->active)
 	{
 		if (ent->client->ps.persistant[PERS_HWEAPON_USE])
@@ -4478,6 +4764,11 @@ void Cmd_Activate_f(gentity_t *ent)
 	{
 		G_LeaveTank(ent, qtrue);
 		return;
+	}
+
+	if (g_canisterKick.integer > 0)
+	{
+		G_CanisterKick(ent);
 	}
 
 	AngleVectors(ent->client->ps.viewangles, forward, right, up);
@@ -4544,10 +4835,10 @@ qboolean G_PushPlayer(gentity_t *ent, gentity_t *victim)
 	}
 
 	// Prevent boosting players who have shield
-	if (victim->client->ps.powerups[PW_INVULNERABLE])
-	{
-		return qfalse;
-	}
+	//if (victim->client->ps.powerups[PW_INVULNERABLE])
+	//{
+		//return qfalse;
+	//}
 
 	// if a player cannot move at this moment, don't allow him to get pushed..
 	if (victim->client->ps.pm_flags & PMF_TIME_LOCKPLAYER)
@@ -4628,6 +4919,11 @@ void Cmd_Activate2_f(gentity_t *ent)
 		return;
 	}
 
+	if (ent->client->ps.eFlags & EF_PLAYDEAD)
+	{
+		return;
+	}
+
 	AngleVectors(ent->client->ps.viewangles, forward, right, up);
 	CalcMuzzlePointForActivate(ent, forward, right, up, offset);
 	VectorMA(offset, CH_ACTIVATE_DIST, forward, end);
@@ -4637,6 +4933,20 @@ void Cmd_Activate2_f(gentity_t *ent)
 	if ((tr.surfaceFlags & SURF_NOIMPACT) || tr.entityNum == ENTITYNUM_WORLD)
 	{
 		trap_Trace(&tr, offset, NULL, NULL, end, ent->s.number, (CONTENTS_SOLID | CONTENTS_BODY | CONTENTS_CORPSE | CONTENTS_TRIGGER));
+	}
+
+	// drag a wounded player instead of shoving (not limited by activateHeld, dragging is continuous)
+	if (g_dragCorpse.integer)
+	{
+		trace_t dragTrace;
+
+		trap_Trace(&dragTrace, offset, NULL, NULL, end, ent->s.number, CONTENTS_CORPSE);
+
+		if (dragTrace.entityNum >= 0 && dragTrace.entityNum < MAX_CLIENTS && g_entities[dragTrace.entityNum].client
+		    && G_DragCorpse(ent, &g_entities[dragTrace.entityNum]))
+		{
+			return;
+		}
 	}
 
 	// don't allow constant shoving by holding down +activate
@@ -4680,7 +4990,7 @@ void Cmd_Activate2_f(gentity_t *ent)
 
 	G_ResetTempTraceIgnoreEnts();
 
-	if (Do_UniformStealing(ent, &g_entities[tr.entityNum]))
+	if (Do_ClassStealing(ent, &g_entities[tr.entityNum]) || Do_UniformStealing(ent, &g_entities[tr.entityNum]))
 	{
 		return;
 	}

@@ -423,6 +423,7 @@ struct gentity_s
 	// sniper uses delay, random, radius
 	int radius;
 	float delay;
+	int reserveAmmo;                ///< dropped weapons: reserve ammo (without the clip) the owner had, see G_DropWeapon
 
 	int TargetFlag;
 	float duration;
@@ -694,6 +695,9 @@ typedef struct
 #ifdef FEATURE_OMNIBOT
 	//Omni-bot
 	qboolean botSuicide;                                ///< /kill before next spawn
+	qboolean botLockClass;                              ///< bot scripts may not change the class (putclass / botlock)
+	qboolean botLockWeapons;                            ///< bot scripts may not change the weapons (putclass / putweapon / botlock)
+	qboolean botLockPersist;                            ///< keep the locks after spawning, until removed with botlock off																											   
 	qboolean botPush;                                   ///< allow for disabling of bot pushing via script
 #endif
 
@@ -775,6 +779,8 @@ typedef struct
 	qboolean activateLean;
 
 	char netname[MAX_NETNAME];
+	char renameName[MAX_NETNAME];       ///< name forced by the "rename" server command, empty if none
+	char renameOrigName[MAX_NETNAME];   ///< name the client itself keeps sending while renameName is forced																								   
 	char client_ip[MAX_IP4_LENGTH];     ///< ip 'caching' - it won't change
 	char cl_guid[MAX_GUID_LENGTH + 1];
 
@@ -1028,6 +1034,14 @@ struct gclient_s
 
 	int landmineSpottedTime;
 	gentity_t *landmineSpotted;
+
+	int classChangeHintTime;   ///< last time the g_classChange progress was advanced
+	int classChangeHintVal;    ///< progress (0-255) of the running g_classChange
+	int dragCorpseTime;        ///< last time this player was dragging a wounded player (g_dragCorpse)
+
+	gentity_t *playDeadBody;   ///< fake corpse shown while playing dead (g_playDead)
+	int playDeadBodyStamp;     ///< timestamp used to detect that the body queue slot was reused
+	qboolean playDeadHidden;   ///< player entity is hidden from clients while playing dead
 
 	int speedScale;
 
@@ -1529,6 +1543,7 @@ void Cmd_Notarget_f(gentity_t *ent, unsigned int dwCommand, int value);
 void Cmd_Noclip_f(gentity_t *ent, unsigned int dwCommand, int value);
 void Cmd_Nostamina_f(gentity_t *ent, unsigned int dwCommand, int value);
 void Cmd_Kill_f(gentity_t *ent, unsigned int dwCommand, int value);
+void Cmd_PlayDead_f(gentity_t *ent, unsigned int dwCommand, int value);
 void Cmd_DropObjective_f(gentity_t *ent, unsigned int dwCommand, int value);
 void Cmd_FollowNext_f(gentity_t *ent, unsigned int dwCommand, int value);
 void Cmd_FollowPrevious_f(gentity_t *ent, unsigned int dwCommand, int value);
@@ -1801,8 +1816,30 @@ qboolean SpotWouldTelefrag(gentity_t *spot);
 void AddMedicTeamBonus(gclient_t *client);
 
 void SetWolfSpawnWeapons(gclient_t *client);
+gentity_t *CopyToBodyQue(gentity_t *ent);
+// g_dragCorpse tuning, see G_DragCorpse and ClientThink_real
+#define DRAGCORPSE_ACTOR_SPEED      110.f    ///< real running speed (ups) of the actor while dragging, sprinting is disabled
+#define DRAGCORPSE_SPEED_MARGIN     1.3f     ///< the body is pulled this much faster than the actor can walk, so the hold can't break
+#define DRAGCORPSE_DECEL            3200.f   ///< approx. deceleration of a wounded body (PM_DeadMove 2500 + ground friction)
+
+void G_PlayDeadStart(gentity_t *ent);
+void G_PlayDeadFrame(gentity_t *ent);
+void G_PlayDeadStop(gentity_t *ent);
+void G_ClassStealChange(gentity_t *ent, int newClass);
 void limbo(gentity_t *ent, qboolean makeCorpse);
+int G_ForceLimboThreshold(void);
 void reinforce(gentity_t *ent);
+
+// g_endstats.c
+void G_Endstats_Init(void);
+void G_Endstats_Damage(gentity_t *targ, gentity_t *attacker, int take, int mod, int hr, qboolean wasAlive);
+void G_Endstats_Obituary(int victim, int killer, int mod);
+void G_Endstats_ClientSpawn(int clientNum);
+void G_Endstats_ClientDisconnect(int clientNum);
+void G_Endstats_Revive(int medic, int revived);
+void G_Endstats_Dynamite(int clientNum, qboolean planted);
+void G_Endstats_Objective(int clientNum, qboolean stolen);
+void G_Endstats_Intermission(void);
 
 // *LUA* & map configs g_sha1.c
 char *G_SHA1(const char *string);
@@ -1831,6 +1868,7 @@ void Svcmd_ShuffleTeamsSR_f(qboolean restart);
 
 // g_weapon.c
 void FireWeapon(gentity_t *ent);
+void G_RemoveSpawnShield(gentity_t *ent);
 void G_BurnMeGood(gentity_t *self, gentity_t *body, gentity_t *chunk, qboolean directhit);
 
 void MoveClientToIntermission(gentity_t *ent, qboolean hasVoted);
@@ -1921,6 +1959,8 @@ void G_InitWorldSession(void);
 void G_WriteSessionData(qboolean restart);
 
 void G_CalcRank(gclient_t *client);
+int G_GetXPPromotionRank(gclient_t *client);
+void G_UpdateXPPromotion(gentity_t *ent);
 
 // g_cmd.c
 void Cmd_Activate_f(gentity_t *ent);
@@ -2482,6 +2522,11 @@ qboolean G_teamJoinCheck(team_t nTeam, gentity_t *ent);
 void G_teamReset(int team_num, qboolean fClearSpecLock);
 void G_verifyMatchState(team_t nTeam);
 void G_updateSpecLock(int nTeam, qboolean fLock);
+
+#ifdef FEATURE_OMNIBOT
+qboolean G_BotSpecLocked(const gclient_t *cl);
+void G_BotSpecLockSet(const gclient_t *cl, qboolean lock);
+#endif
 
 int OtherTeam(int team);
 const char *TeamName(int team);

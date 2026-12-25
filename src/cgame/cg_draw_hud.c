@@ -69,7 +69,7 @@ const hudComponentFields_t hudComponentFields[] =
 	{ HUDF(weaponheatbar),      CG_DrawGunHeatBar,                HUD_COMP_TYPE_BAR,       0.19f,              { 0 } },
 	{ HUDF(weaponicon),         CG_DrawGunIcon,                   HUD_COMP_TYPE_SPECIFIC,  0.19f,              { "Icon Flash",    "Only Ticking" } },
 	{ HUDF(weaponammo),         CG_DrawAmmoCount,                 HUD_COMP_TYPE_TEXT,      0.25f,              { "Dynamic Color" } },
-	{ HUDF(fireteam),           CG_DrawFireTeamOverlay,           HUD_COMP_TYPE_SPECIFIC,  0.20f,              { "Latched Class", "No Header",     "Colorless Name", "Status Color Name", "Status Color Row", "Spawn Point", "Spawn Point Location", "Minor Spawn Point", "Health Text", "Mini Health Bar"} }, // FIXME: outside cg_draw_hud
+	{ HUDF(fireteam),           CG_DrawFireTeamOverlay,           HUD_COMP_TYPE_SPECIFIC,  0.20f,              { "Latched Class", "No Header",     "Colorless Name", "Status Color Name", "Status Color Row", "Spawn Point", "Spawn Point Location", "Minor Spawn Point", "Health Text", "Mini Health Bar", "Rank Icon", "Rank Name", "Rank Short Name"} }, // FIXME: outside cg_draw_hud
 	{ HUDF_ARR(popupmessages,   1),                               CG_DrawPM,               HUD_COMP_TYPE_FEED, 0.22f, POPUPMESSAGE_STYLE }, // FIXME: outside cg_draw_hud
 	{ HUDF_ARR(popupmessages,   2),                               CG_DrawPM,               HUD_COMP_TYPE_FEED, 0.22f, POPUPMESSAGE_STYLE }, // FIXME: outside cg_draw_hud
 	{ HUDF_ARR(popupmessages,   3),                               CG_DrawPM,               HUD_COMP_TYPE_FEED, 0.22f, POPUPMESSAGE_STYLE }, // FIXME: outside cg_draw_hud

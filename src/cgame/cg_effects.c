@@ -394,7 +394,8 @@ void CG_LaunchGib(centity_t *cent, vec3_t origin, vec3_t angles, vec3_t velocity
 
 	le->leType     = LE_FRAGMENT;
 	le->startTime  = cg.time;
-	le->endTime    = le->startTime + 20000 + (int)(crandom() * 5000);
+	// lifetime comes from cg_gibTime (seconds, clamped to 1-120) with +/- 25% random variation
+	le->endTime    = le->startTime + (int)(Com_Clamp(1.f, 120.f, cg_gibTime.value) * 1000.f * (1.f + 0.25f * crandom()));
 	le->breakCount = breakCount;
 	le->sizeScale  = sizeScale;
 

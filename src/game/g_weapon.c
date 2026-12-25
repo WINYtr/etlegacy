@@ -151,6 +151,16 @@ gentity_t *Weapon_Knife(gentity_t *ent)
 }
 
 /**
+ * @brief G_PackSinkDelay - sanitizes a configured pack lifetime
+ * @param[in] configured value of g_ammoPackSinkDelay / g_medPackSinkDelay
+ * @return configured value if within 5000..60000 ms, otherwise 30000 ms
+ */
+static int G_PackSinkDelay(int configured)
+{
+	return (configured >= 5000 && configured <= 60000) ? configured : 30000;
+}
+
+/**
  * @brief Class-specific in multiplayer
  * @param[in] ent
  */
@@ -171,7 +181,7 @@ gentity_t *Weapon_Medic(gentity_t *ent)
 	}
 
 	AngleVectors(angles, velocity, NULL, NULL);
-	VectorScale(velocity, 75, velocity);
+	VectorScale(velocity, g_throwDistance.integer, velocity);
 	velocity[2] += 50 + crandom() * 25;
 
 	VectorCopy(muzzleEffect, tosspos);
@@ -218,7 +228,7 @@ void Weapon_Medic_Ext(gentity_t *ent, vec3_t viewpos, vec3_t tosspos, vec3_t vel
 
 	ent2            = LaunchItem(BG_GetItem(ITEM_HEALTH), tosspos, velocity, ent->s.number);
 	ent2->think     = G_MagicSink;
-	ent2->nextthink = level.time + 30000;
+	ent2->nextthink = level.time + G_PackSinkDelay(g_medPackSinkDelay.integer);
 
 	ent2->parent = ent; // so we can score properly later
 
@@ -249,7 +259,7 @@ gentity_t *Weapon_MagicAmmo(gentity_t *ent)
 	}
 
 	AngleVectors(angles, velocity, NULL, NULL);
-	VectorScale(velocity, 75, velocity);
+	VectorScale(velocity, g_throwDistance.integer, velocity);
 	velocity[2] += 50 + crandom() * 25;
 
 	VectorCopy(muzzleEffect, tosspos);
@@ -296,13 +306,13 @@ void Weapon_MagicAmmo_Ext(gentity_t *ent, vec3_t viewpos, vec3_t tosspos, vec3_t
 
 	ent2            = LaunchItem(BG_GetItem(BG_IsSkillAvailable(ent->client->sess.skill, SK_SIGNALS, SK_FIELDOPS_RESOURCES) ? ITEM_WEAPON_MAGICAMMO2 : ITEM_WEAPON_MAGICAMMO), tosspos, velocity, ent->s.number);
 	ent2->think     = G_MagicSink;
-	ent2->nextthink = level.time + 30000;
+	ent2->nextthink = level.time + G_PackSinkDelay(g_ammoPackSinkDelay.integer);
 
 	ent2->parent = ent;
 
 	if (BG_IsSkillAvailable(ent->client->sess.skill, SK_SIGNALS, SK_FIELDOPS_RESOURCES))
 	{
-		ent2->count     = 2;
+		ent2->count     = (int)Com_Clamp(1, 100, g_megaAmmoClips.integer);   // clips given by a mega ammo pack
 		ent2->s.density = 2;
 	}
 	else
@@ -572,6 +582,7 @@ gentity_t *Weapon_Syringe(gentity_t *ent)
 	}
 
 	if (traceEnt->client->ps.pm_type == PM_DEAD &&
+	    !(traceEnt->client->ps.eFlags & EF_PLAYDEAD) && // players playing dead can't be revived
 	    traceEnt->client->sess.sessionTeam == ent->client->sess.sessionTeam)
 	{
 		// moved all the revive stuff into its own function
@@ -587,6 +598,7 @@ gentity_t *Weapon_Syringe(gentity_t *ent)
 		trap_SendServerCommand(ent - g_entities, va("cp \"[lon]You have revived [lof]%s^7!\"", traceEnt->client->pers.netname));
 
 		G_LogPrintf("Medic_Revive: %d %d\n", (int)(ent - g_entities), (int)(traceEnt - g_entities));
+		G_Endstats_Revive((int)(ent - g_entities), (int)(traceEnt - g_entities));
 
 		if (!traceEnt->isProp) // flag for if they were teamkilled or not
 		{
@@ -2138,6 +2150,7 @@ void G_DynamitePlantedAnnoucement(gentity_t *traceEnt, gentity_t *ent, gentity_t
 		if (traceEnt->parent && traceEnt->parent->client)
 		{
 			G_LogPrintf("Dynamite_Plant: %d %s\n", (int)(traceEnt->parent - g_entities), hit->track);
+			G_Endstats_Dynamite((int)(traceEnt->parent - g_entities), qtrue);
 		}
 	}
 	else // ET_CONSTRUCTIBLE
@@ -2152,6 +2165,7 @@ void G_DynamitePlantedAnnoucement(gentity_t *traceEnt, gentity_t *ent, gentity_t
 		if (traceEnt->parent && traceEnt->parent->client)
 		{
 			G_LogPrintf("Dynamite_Plant: %d %s\n", (int)(traceEnt->parent - g_entities), hit->parent->track);
+			G_Endstats_Dynamite((int)(traceEnt->parent - g_entities), qtrue);
 		}
 	}
 	
@@ -2173,6 +2187,7 @@ void G_DynamitePlantedAnnoucement(gentity_t *traceEnt, gentity_t *ent, gentity_t
 void G_ArmDynamite(gentity_t *traceEnt, gentity_t *ent)
 {
 	gentity_t *hit = NULL;
+	int       fuseSeconds;
 
 	// Opposing team cannot accidentally arm it
 	if (traceEnt->s.teamNum != ent->client->sess.sessionTeam)
@@ -2229,12 +2244,18 @@ void G_ArmDynamite(gentity_t *traceEnt, gentity_t *ent)
 	// dynamite crosshair ID
 	traceEnt->s.otherEntityNum = ent->s.number;
 
-	// arm it
-	traceEnt->nextthink = level.time + 30000;
+	// arm it (fuse time is configurable with g_dynamiteTime, in seconds, at least 1)
+	fuseSeconds = g_dynamiteTime.integer;
+	if (fuseSeconds < 1)
+	{
+		fuseSeconds = 1;
+	}
+
+	traceEnt->nextthink = level.time + fuseSeconds * 1000;
 	traceEnt->think     = G_ExplodeMissile;
 
 	// moved down here to prevent two prints when dynamite IS near objective
-	trap_SendServerCommand(ent - g_entities, "cp \"Dynamite is now armed with a 30 second timer!\" 1");
+	trap_SendServerCommand(ent - g_entities, va("cp \"Dynamite is now armed with a %i second timer!\" 1", fuseSeconds));
 
 	// not planted near objective, nothing to do more
 	if (hit)
@@ -2341,6 +2362,7 @@ void G_DisarmDynamite(gentity_t *traceEnt, gentity_t *ent)
 		if (hit->spawnflags & (ent->client->sess.sessionTeam == TEAM_AXIS ? AXIS_OBJECTIVE : ALLIED_OBJECTIVE))
 		{
 			G_LogPrintf("Dynamite_Diffuse: %d %s\n", (int)(ent - g_entities), hit->parent ? hit->parent->track : hit->track);
+			G_Endstats_Dynamite((int)(ent - g_entities), qfalse);
 			G_AddSkillPoints(ent, SK_EXPLOSIVES_AND_CONSTRUCTION, 6.f, "defusing dynamite");
 		}
 
@@ -2395,6 +2417,7 @@ void G_DisarmDynamite(gentity_t *traceEnt, gentity_t *ent)
 		if (hit->s.teamNum == ent->client->sess.sessionTeam)
 		{
 			G_LogPrintf("Dynamite_Diffuse: %d %s\n", (int)(ent - g_entities), hit->parent ? hit->parent->track : hit->track);
+			G_Endstats_Dynamite((int)(ent - g_entities), qfalse);
 			G_AddSkillPoints(ent, SK_EXPLOSIVES_AND_CONSTRUCTION, 6.f, "defusing dynamite");
 		}
 
@@ -2898,6 +2921,83 @@ void weapon_callPlane(gentity_t *ent)
 }
 
 /**
+ * @brief G_AirstrikeIsBlocked - checks whether something prevents an airstrike (g_asblock)
+ * @details 1: announce the blocking player, 2: a player standing/crouching/lying on the marker blocks it,
+ *          4: airstrikes of fieldops with Signals skill level 3 or higher ignore players and bodies
+ * @param[in] ent smoke marker
+ * @param[in] end point high above the marker
+ * @param[out] tr result of the sky trace
+ * @return qtrue if the airstrike has to be aborted
+ */
+static qboolean G_AirstrikeIsBlocked(gentity_t *ent, const vec3_t end, trace_t *tr)
+{
+	int      options       = g_asblock.integer;
+	qboolean ignorePlayers = (options & 4) && ent->parent && ent->parent->client
+	                         && ent->parent->client->sess.skill[SK_SIGNALS] >= 3;
+	qboolean blocked;
+
+	if (ignorePlayers)
+	{
+		G_TempTraceIgnorePlayersAndBodies();
+	}
+
+	trap_Trace(tr, ent->s.pos.trBase, NULL, NULL, end, ent->s.number, MASK_SHOT);
+
+	if (ignorePlayers)
+	{
+		G_ResetTempTraceIgnoreEnts();
+	}
+
+	blocked = (tr->fraction < 1.0f && !(tr->surfaceFlags & SURF_NOIMPACT)) ? qtrue : qfalse;
+
+	if (blocked)
+	{
+		// a player above the marker blocked the trace
+		if ((options & 1) && tr->entityNum < MAX_CLIENTS && g_entities[tr->entityNum].client
+		    && ent->parent && ent->parent->client)
+		{
+			trap_SendServerCommand(-1, va("cpm \"%s ^7blocked %s^7's airstrike!\"",
+			                              g_entities[tr->entityNum].client->pers.netname, ent->parent->client->pers.netname));
+		}
+
+		return qtrue;
+	}
+
+	// a player right on the marker blocks it as well
+	if (!ignorePlayers && (options & 2))
+	{
+		int    i, count, entities[MAX_GENTITIES];
+		vec3_t mins, maxs;
+
+		for (i = 0; i < 3; i++)
+		{
+			mins[i] = (float)(int)ent->r.currentOrigin[i] - 8.f;
+			maxs[i] = (float)(int)ent->r.currentOrigin[i] + 8.f;
+		}
+
+		count = trap_EntitiesInBox(mins, maxs, entities, MAX_GENTITIES);
+
+		for (i = 0; i < count; i++)
+		{
+			if (entities[i] < 0 || entities[i] >= MAX_GENTITIES || !g_entities[entities[i]].client)
+			{
+				continue;
+			}
+
+			if ((options & 1) && ent->parent && ent->parent->client)
+			{
+				trap_SendServerCommand(-1, va("cpm \"%s ^7blocked %s^7's airstrike!\"",
+				                              g_entities[entities[i]].client->pers.netname, ent->parent->client->pers.netname));
+			}
+
+			return qtrue;
+		}
+	}
+
+	return qfalse;
+}
+
+/**
  * @brief Launch airstrike as line of bombs mostly-perpendicular to line of grenade travel
  * (close air support should *always* drop parallel to friendly lines, tho accidents do happen)
  * @param[in,out] ent
@@ -2929,8 +3029,7 @@ void weapon_callAirStrike(gentity_t *ent)
 	VectorCopy(ent->s.pos.trBase, end);
 	end[2] += MAX_TRACE;
 
-	trap_Trace(&tr, ent->s.pos.trBase, NULL, NULL, end, ent->s.number, MASK_SHOT);
-	if ((tr.fraction < 1.0f) && (!(tr.surfaceFlags & SURF_NOIMPACT)))           //SURF_SKY)) ) { // changed for trenchtoast foggie prollem
+	if (G_AirstrikeIsBlocked(ent, end, &tr))
 	{
 		G_HQSay(ent->parent, COLOR_YELLOW, "Pilot: ", "Aborting, can't see target.");
 
@@ -4319,6 +4418,21 @@ weapFireTable_t weapFireTable[] =
 // *INDENT-ON*
 
 /**
+ * @brief Removes the spawn shield of a player who fires (g_spawnShieldFair)
+ * @param[in,out] ent
+ */
+void G_RemoveSpawnShield(gentity_t *ent)
+{
+	if (!g_spawnShieldFair.integer || ent->client->ps.powerups[PW_INVULNERABLE] <= level.time)
+	{
+		return;
+	}
+
+	ent->client->ps.powerups[PW_INVULNERABLE] = 0;
+	trap_SendServerCommand(ent - g_entities, "cp \"You lost your spawn protection\"");
+}
+
+/**
  * @brief FireWeapon
  * @param[in,out] ent
  */
@@ -4334,6 +4448,20 @@ void FireWeapon(gentity_t *ent)
 	if (ent->client->ps.persistant[PERS_HWEAPON_USE] && ent->active)
 	{
 		return;
+	}
+
+	// support items do not count as firing, the player keeps the spawn shield
+	switch (ent->s.weapon)
+	{
+	case WP_MEDKIT:
+	case WP_AMMO:
+	case WP_MEDIC_SYRINGE:
+	case WP_MEDIC_ADRENALINE:
+	case WP_PLIERS:
+		break;
+	default:
+		G_RemoveSpawnShield(ent);
+		break;
 	}
 
 	// need to call this for AI prediction also
