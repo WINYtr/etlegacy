@@ -46,6 +46,26 @@ g_dragCorpse;                       // 1 = allow dragging wounded players (defau
 g_asblock;                          // Airstrike blocking, bitflags: 1 = announce blocker, 2 = player on marker blocks, 4 = Signals level 3+ ignores players (default: 3)
 ```
 
+Added features:
+
+- The scoreboard (Tab) now shows how many kills and deaths each player has.
+- Players can be shoved (pushed) even while they have a spawn shield.
+- An ammo pack gives a player a new helmet if he has lost it.
+- Rank insignia and names have been renewed, and 10 more ranks have been added (1 base rank + 20 ranks).
+- Fireteams have an option to show rank insignia and names.
+- The fireteam size limit has been raised from 6 to 20.
+- Tab completion for `\bot` commands and cvars.
+- Maximum ammo capacity of weapons has been increased.
+- Every class can now select the MP40/Thompson, Sten/MP34, FG42 and K43/M1 Garand when spawning.
+
+Added commands:
+
+- `\putteam <name> <r|b|s>`: moves a player to the given team (red/Axis, blue/Allies, spectator). Unlike `\forceteam`, it doesn't need the full name and works without color codes. Bots moved to spectator stay in the game.
+- `\putclass <name> <s|m|e|f|c>`: the player spawns as the given class (soldier, medic, engineer, field ops, covert ops). Useful for bots; disabling the class manager is recommended.
+- `\putweapon <name> <weapon>`: the player spawns with the given weapon. Useful for making bots use a specific weapon.
+- `\botlock <name|all> <on|off>`: stops bots from changing their class and weapon.
+- `\rename <name> <new name>`: changes a player's name.
+
 
 ET: Legacy [![CI](https://github.com/etlegacy/etlegacy/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/etlegacy/etlegacy/actions/workflows/ci.yml?query=branch%3Amaster) [![ETLBuild](https://github.com/etlegacy/etlegacy/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/etlegacy/etlegacy/actions/workflows/build.yml) [![etlegacy](https://snapcraft.io/etlegacy/badge.svg)](https://snapcraft.io/etlegacy)  [![Analysis status](https://scan.coverity.com/projects/1160/badge.svg)](https://scan.coverity.com/projects/1160)  
 [![chat](https://img.shields.io/discord/260750790203932672.svg?logo=discord)](https://discord.gg/UBAZFys)
