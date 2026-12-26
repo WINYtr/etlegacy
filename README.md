@@ -49,9 +49,8 @@ g_asblock;                          // Airstrike blocking, bitflags: 1 = announc
 Added features:
 
 - The scoreboard (Tab) now shows how many kills and deaths each player has.
-- Players can be shoved (pushed) even while they have a spawn shield.
 - An ammo pack gives a player a new helmet if he has lost it.
-- Rank insignia and names have been renewed, and 10 more ranks have been added (1 base rank + 20 ranks).
+- Rank insignia and names have been renewed, and 10 more ranks have been added
 - Fireteams have an option to show rank insignia and names.
 - The fireteam size limit has been raised from 6 to 20.
 - Tab completion for `\bot` commands and cvars.
