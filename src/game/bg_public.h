@@ -716,7 +716,9 @@ typedef enum
 	STAT_PS_FLAGS,
 	STAT_AIRLEFT,                  ///< airtime for CG_DrawBreathBar()
 	STAT_SPRINTTIME,               ///< sprinttime for CG_DrawStaminaBar()
-	STAT_ANTIWARP_DELAY            ///< extra lag on the lagometer to reflect warp status
+	STAT_ANTIWARP_DELAY,           ///< extra lag on the lagometer to reflect warp status
+	STAT_IDENTIFYAMMO,             ///< ammo of the identified player, 0-255, -1 = none (g_ammoSensory)
+	STAT_IDENTIFYCLIP              ///< magazine of the identified player, 0-255, -1 = none (g_ammoSensory)
 } statIndex_t;
 
 /**

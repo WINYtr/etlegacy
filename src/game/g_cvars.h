@@ -67,6 +67,8 @@ extern vmCvar_t g_helmetProtection;
 extern vmCvar_t g_medPackHealth;
 extern vmCvar_t g_megaAmmoClips;
 extern vmCvar_t g_pickupReserveAmmo;
+extern vmCvar_t g_realDoors;
+extern vmCvar_t g_ammoSensory;
 extern vmCvar_t g_healthRegenTime;
 extern vmCvar_t g_healthRegenAmount;
 extern vmCvar_t g_password;

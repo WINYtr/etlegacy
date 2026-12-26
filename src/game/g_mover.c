@@ -2330,6 +2330,24 @@ void DoorSetSounds(gentity_t *ent, int doortype, qboolean isRotating)
  */
 void G_TryDoor(gentity_t *ent, gentity_t *other, gentity_t *activator)
 {
+	// g_realDoors: a rotating door that is still closing can be opened again (from NoQuarter, g_realism 512)
+	// bots are excluded, as in NoQuarter
+	if (g_realDoors.integer && ent->moverState == MOVER_2TO1ROTATE
+	    && activator && activator->client && !(activator->r.svFlags & SVF_BOT)
+	    && !Q_stricmp(ent->classname, "func_door_rotating"))
+	{
+		// locked doors and team doors keep their restrictions
+		if (ent->key < 0 || !G_AllowTeamsAllowed(ent, activator))
+		{
+			return;
+		}
+
+		// Use_BinaryMover reverses a closing door and forwards team slaves to their master
+		Use_BinaryMover(ent, activator, activator);
+		G_UseTargets(ent, activator);
+		return;
+	}
+
 	if ((ent->s.apos.trType == TR_STATIONARY && ent->s.pos.trType == TR_STATIONARY))
 	{
 		if (ent->active == qfalse)

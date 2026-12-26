@@ -2378,6 +2378,29 @@ void CG_DrawCrosshairHealthBar(hudComponent_t *comp)
 		             Com_Clamp(0, 1.f, health / (float)maxHealth), 0.f, style, -1);
 	}
 
+	// Ammo Sensory: ammo supply of the identified player below the health bar
+	// the server sends -1 when there is nothing to show or g_ammoSensory is 0
+	if (!cg.crosshairNotLookingAtClient && cg.crosshairEntNum == cg.snap->ps.identifyClient
+	    && cgs.clientinfo[cg.snap->ps.clientNum].team != TEAM_SPECTATOR
+	    && cg.snap->ps.stats[STAT_IDENTIFYAMMO] >= 0)
+	{
+		vec4_t ammoColor = { 0.25f, 0.75f, 0.25f, 0.75f };
+		vec4_t clipColor = { 0.5f, 1.0f, 0.5f, 0.75f };
+		float  y         = comp->location.y + comp->location.h + 2;
+
+		ammoColor[3] *= fadeColor[3];
+		clipColor[3] *= fadeColor[3];
+
+		CG_FilledBar(comp->location.x, y, comp->location.w, 4, ammoColor, NULL, bgcolor, bdcolor,
+		             cg.snap->ps.stats[STAT_IDENTIFYAMMO] / 255.f, 0.f, BAR_BG | BAR_BGSPACING_X0Y0, -1); // no border, or the fill of a thin bar has no height
+
+		if (cg.snap->ps.stats[STAT_IDENTIFYCLIP] >= 0)
+		{
+			CG_FilledBar(comp->location.x, y + 5, comp->location.w, 2, clipColor, NULL, bgcolor, bdcolor,
+			             cg.snap->ps.stats[STAT_IDENTIFYCLIP] / 255.f, 0.f, BAR_BG | BAR_BGSPACING_X0Y0, -1);
+		}
+	}
+
 	trap_R_SetColor(NULL);
 }
 

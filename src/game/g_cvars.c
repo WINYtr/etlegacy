@@ -61,6 +61,8 @@ vmCvar_t g_helmetProtection;
 vmCvar_t g_medPackHealth;
 vmCvar_t g_megaAmmoClips;
 vmCvar_t g_pickupReserveAmmo;
+vmCvar_t g_realDoors;
+vmCvar_t g_ammoSensory;
 vmCvar_t g_healthRegenTime;
 vmCvar_t g_healthRegenAmount;
 vmCvar_t g_password;
@@ -476,6 +478,8 @@ cvarTable_t gameCvarTable[] =
 	{ &g_medPackHealth,                   "g_medPackHealth",                   "20",                         CVAR_ARCHIVE,                                    0, qtrue,  qfalse },     // health given by a medic health pack
 	{ &g_megaAmmoClips,                   "g_megaAmmoClips",                   "2",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },     // clips given by a mega ammo pack
 	{ &g_pickupReserveAmmo,               "g_pickupReserveAmmo",               "1",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },     // 1 = picking up a weapon also gives its reserve ammo, 0 = original behavior
+	{ &g_realDoors,                       "g_realDoors",                       "1",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },     // 1 = closing rotating doors can be opened again, 0 = original behavior
+	{ &g_ammoSensory,                     "g_ammoSensory",                     "1",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },     // 1 = all classes see the ammo of the teammate they aim at, 0 = original behavior
 	{ &g_healthRegenTime,                 "g_healthRegenTime",                 "500",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },     // health regeneration interval in milliseconds
 	{ &g_healthRegenAmount,               "g_healthRegenAmount",               "3",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },     // health gained per interval, 0 = no regeneration
 

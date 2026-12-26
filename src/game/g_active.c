@@ -1214,6 +1214,69 @@ void WolfFindMedic(gentity_t *self)
 }
 
 /**
+ * @brief Ammo Sensory: sends the ammo supply of the identified player to the viewer (g_ammoSensory)
+ * @details Values are scaled to 0-255, -1 means there is nothing to show
+ * @param[in,out] ent viewer
+ * @param[in] other identified player, NULL if there is none
+ */
+static void G_SetIdentifyAmmo(gentity_t *ent, gentity_t *other)
+{
+	weaponTable_t *table;
+	int           weapon, clip, maxClip, maxAmmo;
+
+	ent->client->ps.stats[STAT_IDENTIFYAMMO] = -1;
+	ent->client->ps.stats[STAT_IDENTIFYCLIP] = -1;
+
+	if (!g_ammoSensory.integer || !other)
+	{
+		return;
+	}
+
+	weapon = other->client->ps.weapon;
+
+	if (weapon <= WP_NONE || weapon >= WP_NUM_WEAPONS)
+	{
+		return;
+	}
+
+	table = GetWeaponTableData(weapon);
+
+	// knife, pliers, med and ammo packs etc.
+	if (!table->useAmmo)
+	{
+		return;
+	}
+
+	maxAmmo = BG_MaxAmmoForWeapon((weapon_t)weapon, other->client->sess.skill, other->client->sess.playerType);
+	clip    = other->client->ps.ammoclip[table->clipIndex];
+	maxClip = table->maxClip;
+
+	if (table->attributes & WEAPON_ATTRIBUT_AKIMBO)
+	{
+		clip    += other->client->ps.ammoclip[GetWeaponTableData(table->akimboSideArm)->clipIndex];
+		maxClip *= 2;
+	}
+
+	if (table->useClip)
+	{
+		// reserve ammo and magazine are shown separately
+		if (maxAmmo > 0)
+		{
+			ent->client->ps.stats[STAT_IDENTIFYAMMO] = Com_Clamp(0, 255, other->client->ps.ammo[table->ammoIndex] * 255 / maxAmmo);
+		}
+		if (maxClip > 0)
+		{
+			ent->client->ps.stats[STAT_IDENTIFYCLIP] = Com_Clamp(0, 255, clip * 255 / maxClip);
+		}
+	}
+	else if (maxAmmo > 0)
+	{
+		// grenades, panzer, mortar, syringes etc. are shown as one total
+		ent->client->ps.stats[STAT_IDENTIFYAMMO] = Com_Clamp(0, 255, (clip + other->client->ps.ammo[table->ammoIndex]) * 255 / maxAmmo);
+	}
+}
+
+/**
  * @brief This will be called once for each client frame, which will
  * usually be a couple times for each server frame on fast clients.
  *
@@ -1613,11 +1676,13 @@ void ClientThink_real(gentity_t *ent)
 	     g_entities[ent->client->ps.identifyClient].client->ps.powerups[PW_OPS_DISGUISED]))
 	{
 		ent->client->ps.identifyClientHealth = g_entities[ent->client->ps.identifyClient].health;
+		G_SetIdentifyAmmo(ent, &g_entities[ent->client->ps.identifyClient]);
 	}
 	else
 	{
 		ent->client->ps.identifyClient       = -1;
 		ent->client->ps.identifyClientHealth = 0;
+		G_SetIdentifyAmmo(ent, NULL);
 	}
 
 #ifdef FEATURE_OMNIBOT
