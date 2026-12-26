@@ -426,34 +426,34 @@ cvarTable_t gameCvarTable[] =
 	{ &g_soldierChargeTime,               "g_soldierChargeTime",               "20000",                      CVAR_SERVERINFO | CVAR_LATCH,                    0, qfalse, qtrue  },
 	{ &g_covertopsChargeTime,             "g_covertopsChargeTime",             "30000",                      CVAR_SERVERINFO | CVAR_LATCH,                    0, qfalse, qtrue  },
 	{ &g_landminetimeout,                 "g_landminetimeout",                 "0",                          CVAR_ARCHIVE,                                    0, qfalse, qtrue  },
-	{ &g_friendlyMines,                   "g_friendlyMines",                   "1",                          CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_dynamiteTime,                    "g_dynamiteTime",                    "30",                         CVAR_SERVERINFO | CVAR_ARCHIVE,                  0, qfalse, qfalse },     // dynamite fuse time in seconds (default 30)
-	{ &g_unlockWeapons,                   "g_unlockWeapons",                   "1",                          CVAR_SERVERINFO | CVAR_ARCHIVE,                  0, qfalse, qfalse },     // 1 = every class can pick up any primary weapon, 0 = original class restrictions
-	{ &g_endstats,                        "g_endstats",                        "1",                          CVAR_ARCHIVE,                                    0, qfalse, qfalse },     // 1 = collect stats and show the end of round awards table (port of endstats.lua)
-	{ &g_endstatsVs,                      "g_endstatsVs",                      "1",                          CVAR_ARCHIVE,                                    0, qfalse, qfalse },     // 1 = also show every player his kills/deaths versus each opponent
-	{ &g_endstatsLog,                     "g_endstatsLog",                     "1",                          CVAR_ARCHIVE,                                    0, qfalse, qfalse },     // 1 = write the awards table to the server log ("Endstats: ...")
-	{ &g_endstatsDelay,                   "g_endstatsDelay",                   "1100",                       CVAR_ARCHIVE,                                    0, qfalse, qfalse },     // ms after intermission start until the stats are shown
-	{ &g_xpPromotion,                     "g_xpPromotion",                     "1",                          CVAR_ARCHIVE,                                    0, qfalse, qfalse },     // 0 = promotion by skill levels (original), 1 = promotion by total XP
-	{ &g_rankXP[0],                       "g_rankXP1",                         "25",                        CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[1],                       "g_rankXP2",                         "50",                        CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[2],                       "g_rankXP3",                         "75",                        CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[3],                       "g_rankXP4",                         "100",                        CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[4],                       "g_rankXP5",                         "125",                        CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[5],                       "g_rankXP6",                         "150",                        CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[6],                       "g_rankXP7",                         "175",                        CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[7],                       "g_rankXP8",                         "200",                        CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[8],                       "g_rankXP9",                         "225",                        CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[9],                       "g_rankXP10",                        "250",                       CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[10],                      "g_rankXP11",                        "275",                       CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[11],                      "g_rankXP12",                        "300",                       CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[12],                      "g_rankXP13",                        "325",                       CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[13],                      "g_rankXP14",                        "350",                       CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[14],                      "g_rankXP15",                        "375",                       CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[15],                      "g_rankXP16",                        "400",                       CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[16],                      "g_rankXP17",                        "425",                       CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[17],                      "g_rankXP18",                        "450",                       CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[18],                      "g_rankXP19",                        "475",                       CVAR_ARCHIVE,                                    0, qfalse, qfalse },
-	{ &g_rankXP[19],                      "g_rankXP20",                        "500",                       CVAR_ARCHIVE,                                    0, qfalse, qfalse },
+	{ &g_friendlyMines,                   "g_friendlyMines",                   "1",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_dynamiteTime,                    "g_dynamiteTime",                    "30",                         CVAR_SERVERINFO | CVAR_ARCHIVE,                  0, qtrue,  qfalse },     // dynamite fuse time in seconds (default 30)
+	{ &g_unlockWeapons,                   "g_unlockWeapons",                   "1",                          CVAR_SERVERINFO | CVAR_ARCHIVE,                  0, qtrue,  qfalse },     // 1 = every class can pick up any primary weapon, 0 = original class restrictions
+	{ &g_endstats,                        "g_endstats",                        "1",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },     // 1 = collect stats and show the end of round awards table (port of endstats.lua)
+	{ &g_endstatsVs,                      "g_endstatsVs",                      "1",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },     // 1 = also show every player his kills/deaths versus each opponent
+	{ &g_endstatsLog,                     "g_endstatsLog",                     "1",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },     // 1 = write the awards table to the server log ("Endstats: ...")
+	{ &g_endstatsDelay,                   "g_endstatsDelay",                   "1100",                       CVAR_ARCHIVE,                                    0, qtrue,  qfalse },     // ms after intermission start until the stats are shown
+	{ &g_xpPromotion,                     "g_xpPromotion",                     "1",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },     // 0 = promotion by skill levels (original), 1 = promotion by total XP
+	{ &g_rankXP[0],                       "g_rankXP1",                         "25",                         CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[1],                       "g_rankXP2",                         "50",                         CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[2],                       "g_rankXP3",                         "75",                         CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[3],                       "g_rankXP4",                         "100",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[4],                       "g_rankXP5",                         "125",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[5],                       "g_rankXP6",                         "150",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[6],                       "g_rankXP7",                         "175",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[7],                       "g_rankXP8",                         "200",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[8],                       "g_rankXP9",                         "225",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[9],                       "g_rankXP10",                        "250",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[10],                      "g_rankXP11",                        "275",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[11],                      "g_rankXP12",                        "300",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[12],                      "g_rankXP13",                        "325",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[13],                      "g_rankXP14",                        "350",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[14],                      "g_rankXP15",                        "375",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[15],                      "g_rankXP16",                        "400",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[16],                      "g_rankXP17",                        "425",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[17],                      "g_rankXP18",                        "450",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[18],                      "g_rankXP19",                        "475",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_rankXP[19],                      "g_rankXP20",                        "500",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
 
 	{ &g_oss,                             "g_oss",                             "0",                          CVAR_SERVERINFO | CVAR_ROM,                      0, qfalse, qfalse },
 
@@ -672,22 +672,22 @@ cvarTable_t gameCvarTable[] =
 	{ &g_dropAmmo,                        "g_dropAmmo",                        "1",                          0,                                               0, qfalse, qfalse },
 	{ &g_shove,                           "g_shove",                           "75",                         0,                                               0, qfalse, qfalse },
 	{ &g_shoveNoZ,                        "g_shoveNoZ",                        "0",                          0,                                               0, qfalse, qfalse },
-	{ &g_classChange,                     "g_classChange",                     "1",                          0,                                               0, qfalse, qfalse },
-	{ &g_forceLimboHealth,                "g_forceLimboHealth",                "75",                         0,                                               0, qfalse, qfalse },
-	{ &g_goomba,                          "g_goomba",                          "75",                         0,                                               0, qfalse, qfalse },
-	{ &g_canisterKick,                    "g_canisterKick",                    "75",                         0,                                               0, qfalse, qfalse },
-	{ &g_canisterKickOwner,               "g_canisterKickOwner",               "1",                          0,                                               0, qfalse, qfalse },
-	{ &g_throwDistance,                   "g_throwDistance",                   "250",                        0,                                               0, qfalse, qfalse },
-	{ &g_damageweapons,                   "g_damageweapons",                   "15",                         0,                                               0, qfalse, qfalse },
-	{ &g_ammoPackSinkDelay,               "g_ammoPackSinkDelay",               "60000",                      0,                                               0, qfalse, qfalse },
-	{ &g_medPackSinkDelay,                "g_medPackSinkDelay",                "60000",                      0,                                               0, qfalse, qfalse },
-	{ &g_ammoCabinetTime,                 "g_ammoCabinetTime",                 "10000",                      0,                                               0, qfalse, qfalse },
-	{ &g_healthCabinetTime,               "g_healthCabinetTime",               "10000",                      0,                                               0, qfalse, qfalse },
-	{ &g_classesMaxHP,                    "g_classesMaxHP",                    "150 150 150 150 150",        0,                                               0, qfalse, qfalse },
-	{ &g_artilleryHints,                  "g_artilleryHints",                  "1",                          CVAR_SERVERINFO,                                 0, qfalse, qfalse },
-	{ &g_playDead,                        "g_playDead",                        "1",                          0,                                               0, qfalse, qfalse },
-	{ &g_dragCorpse,                      "g_dragCorpse",                      "1",                          0,                                               0, qfalse, qfalse },
-	{ &g_asblock,                         "g_asblock",                         "3",                          0,                                               0, qfalse, qfalse },
+	{ &g_classChange,                     "g_classChange",                     "1",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_forceLimboHealth,                "g_forceLimboHealth",                "75",                         CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_goomba,                          "g_goomba",                          "75",                         CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_canisterKick,                    "g_canisterKick",                    "75",                         CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_canisterKickOwner,               "g_canisterKickOwner",               "1",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_throwDistance,                   "g_throwDistance",                   "250",                        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_damageweapons,                   "g_damageweapons",                   "15",                         CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_ammoPackSinkDelay,               "g_ammoPackSinkDelay",               "60000",                      CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_medPackSinkDelay,                "g_medPackSinkDelay",                "60000",                      CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_ammoCabinetTime,                 "g_ammoCabinetTime",                 "10000",                      CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_healthCabinetTime,               "g_healthCabinetTime",               "10000",                      CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_classesMaxHP,                    "g_classesMaxHP",                    "150 150 150 150 150",        CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_artilleryHints,                  "g_artilleryHints",                  "1",                          CVAR_SERVERINFO | CVAR_ARCHIVE,                  0, qtrue,  qfalse },
+	{ &g_playDead,                        "g_playDead",                        "1",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_dragCorpse,                      "g_dragCorpse",                      "1",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
+	{ &g_asblock,                         "g_asblock",                         "3",                          CVAR_ARCHIVE,                                    0, qtrue,  qfalse },
 
 	// MAPVOTE
 	{ &g_mapVoteFlags,                    "g_mapVoteFlags",                    "0",                          0,                                               0, qfalse, qfalse },
