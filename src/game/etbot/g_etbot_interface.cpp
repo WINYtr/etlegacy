@@ -1889,7 +1889,7 @@ qboolean InFieldOfVision(vec3_t viewangles, float fov, vec3_t angles)
 // Build a stable per-name GUID for a bot so that xpsave / skillrating
 // records follow the bot's NAME instead of the client slot number.
 // Format: "OMNIBOT" + 25 uppercase hex chars (32 chars total = MAX_GUID_LENGTH).
-static void Bot_MakeNameGuid(const char *name, int salt, char *out, size_t outSize)
+extern "C" void Bot_MakeNameGuid(const char *name, int salt, char *out, size_t outSize)
 {
 	char          clean[MAX_NETNAME];
 	uint64_t      h1 = 0xcbf29ce484222325ULL;
@@ -2157,13 +2157,19 @@ public:
 			const int iBotClass = Bot_PlayerClassGameToBot(bot->client->sess.latchPlayerType);
 
 			//G_IsWeaponDisabled ?
-			if (!bot->client->sess.latchPlayerWeapon || iBotTeam != _newteam)
+			if (!bot->client->sess.latchPlayerWeapon || (iBotTeam != _newteam && !bot->client->sess.botLockWeapons))
 			{
 				bot->client->sess.latchPlayerWeapon = _weaponBotToGame(_choosePriWeap(bot, iBotClass, _newteam));
 			}
-			if (!bot->client->sess.latchPlayerWeapon2 || iBotTeam != _newteam)
+			if (!bot->client->sess.latchPlayerWeapon2 || (iBotTeam != _newteam && !bot->client->sess.botLockWeapons))
 			{
 				bot->client->sess.latchPlayerWeapon2 = _weaponBotToGame(_chooseSecWeap(bot, iBotClass, _newteam));
+			}
+
+			// locked bots keep their weapons, converted to the ones of the new team
+			if (bot->client->sess.botLockWeapons)
+			{
+				G_BotLock_FixTeamWeapons(bot->client, _newteam == ET_TEAM_AXIS ? TEAM_AXIS : TEAM_ALLIES);
 			}
 		}
 

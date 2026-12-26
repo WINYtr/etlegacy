@@ -679,6 +679,187 @@ void G_InitSessionData(gclient_t *client, const char *userinfo)
 	G_WriteClientSessionData(client, qfalse);
 }
 
+#ifdef FEATURE_OMNIBOT
+/*
+ * botlock persistence
+ *
+ * Bots get a fresh session when they are added again, so the lock is stored in a file
+ * per bot (botlocks/<guid>.dat). The bot guid is derived from the bot name.
+ */
+static weapon_t G_BotLock_TeamWeapon(const bg_weaponclass_t *list, weapon_t weapon)
+{
+	weapon_t equiv = GetWeaponTableData(weapon)->weapEquiv;
+	int      i;
+
+	for (i = 0; i < MAX_WEAPS_PER_CLASS; i++)
+	{
+		if (list[i].weapon == weapon)
+		{
+			return weapon;
+		}
+	}
+
+	for (i = 0; equiv && i < MAX_WEAPS_PER_CLASS; i++)
+	{
+		if (list[i].weapon == equiv)
+		{
+			return equiv;
+		}
+	}
+
+	return weapon;
+}
+
+/**
+ * @brief Converts the latched weapons of a locked bot to the weapons of the given team
+ */
+void G_BotLock_FixTeamWeapons(gclient_t *client, team_t team)
+{
+	bg_playerclass_t *classInfo;
+	int              type = client->sess.latchPlayerType;
+
+	if ((team != TEAM_AXIS && team != TEAM_ALLIES) || type < 0 || type >= NUM_PLAYER_CLASSES)
+	{
+		return;
+	}
+
+	classInfo = GetPlayerClassesData(team, type);
+
+	client->sess.latchPlayerWeapon  = G_BotLock_TeamWeapon(classInfo->classPrimaryWeapons, (weapon_t)client->sess.latchPlayerWeapon);
+	client->sess.latchPlayerWeapon2 = G_BotLock_TeamWeapon(classInfo->classSecondaryWeapons, (weapon_t)client->sess.latchPlayerWeapon2);
+}
+
+/**
+ * @brief Stores the lock state, class and weapons of a bot
+ */
+void G_BotLock_Save(gclient_t *client)
+{
+	char         buf[64];
+	fileHandle_t f;
+
+	if (trap_FS_FOpenFile(va("botlocks/%s.dat", client->pers.cl_guid), &f, FS_WRITE) < 0)
+	{
+		G_Printf("botlock: could not save the lock of %s^7\n", client->pers.netname);
+		return;
+	}
+
+	Com_sprintf(buf, sizeof(buf), "%i %i %i %i",
+	            client->sess.botLockPersist ? 1 : 0,
+	            (int)client->sess.latchPlayerType,
+	            (int)client->sess.latchPlayerWeapon,
+	            (int)client->sess.latchPlayerWeapon2);
+
+	trap_FS_Write(buf, strlen(buf), f);
+	trap_FS_FCloseFile(f);
+}
+
+/**
+ * @brief Removes the stored lock of one bot
+ * @return qtrue if there was a lock to remove
+ */
+qboolean G_BotLock_Remove(const char *guid)
+{
+	char         state = '0';
+	fileHandle_t f     = 0;
+	int          len;
+
+	len = trap_FS_FOpenFile(va("botlocks/%s.dat", guid), &f, FS_READ);
+
+	if (!f)
+	{
+		return qfalse;
+	}
+
+	if (len > 0)
+	{
+		trap_FS_Read(&state, 1, f);
+	}
+	trap_FS_FCloseFile(f);
+
+	if (state != '1' || trap_FS_FOpenFile(va("botlocks/%s.dat", guid), &f, FS_WRITE) < 0)
+	{
+		return qfalse;
+	}
+
+	trap_FS_Write("0 0 0 0", 7, f);
+	trap_FS_FCloseFile(f);
+
+	return qtrue;
+}
+
+/**
+ * @brief Removes all stored locks, including the ones of bots which are not on the server
+ * @return number of removed locks
+ */
+int G_BotLock_RemoveAll(void)
+{
+	static char list[16384];
+	char        guid[MAX_QPATH];
+	char        *name = list;
+	int         i, num, len, count = 0;
+
+	num = trap_FS_GetFileList("botlocks", ".dat", list, sizeof(list));
+
+	for (i = 0; i < num; i++, name += len + 1)
+	{
+		len = strlen(name);
+
+		// file name without the .dat extension
+		if (len > 4 && len - 4 < (int)sizeof(guid))
+		{
+			Q_strncpyz(guid, name, len - 3);
+
+			if (G_BotLock_Remove(guid))
+			{
+				count++;
+			}
+		}
+	}
+
+	return count;
+}
+
+/**
+ * @brief Restores a stored botlock when a bot connects
+ */
+void G_BotLock_Load(gclient_t *client)
+{
+	char         buf[64] = { 0 };
+	fileHandle_t f       = 0;
+	int          len, lock, type, w, w2;
+
+	len = trap_FS_FOpenFile(va("botlocks/%s.dat", client->pers.cl_guid), &f, FS_READ);
+
+	if (!f)
+	{
+		return;
+	}
+
+	if (len > 0 && len < (int)sizeof(buf))
+	{
+		trap_FS_Read(buf, len, f);
+	}
+	trap_FS_FCloseFile(f);
+
+	if (sscanf(buf, "%i %i %i %i", &lock, &type, &w, &w2) != 4 || lock != 1 ||
+	    type < 0 || type >= NUM_PLAYER_CLASSES ||
+	    w < 0 || w >= WP_NUM_WEAPONS || w2 < 0 || w2 >= WP_NUM_WEAPONS)
+	{
+		return;
+	}
+
+	client->sess.latchPlayerType    = type;
+	client->sess.latchPlayerWeapon  = w;
+	client->sess.latchPlayerWeapon2 = w2;
+	client->sess.botLockClass       = qtrue;
+	client->sess.botLockWeapons     = qtrue;
+	client->sess.botLockPersist     = qtrue;
+
+	// the bot may already be on a team (map_restart, swapped teams)
+	G_BotLock_FixTeamWeapons(client, client->sess.sessionTeam);
+}
+#endif
+
 /**
  * @brief G_InitWorldSession
  */

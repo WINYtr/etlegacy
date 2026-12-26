@@ -2338,13 +2338,52 @@ void ClientUserinfoChanged(int clientNum)
 		}
 	}
 
+	// bots carry the color of their team: ^3 for Axis, ^d for Allies (human names are never touched).
+	// Spectator bots keep the color of the last team they were on.
+	if ((ent->r.svFlags & SVF_BOT) && (client->sess.sessionTeam == TEAM_AXIS || client->sess.sessionTeam == TEAM_ALLIES))
+	{
+		char       teamName[MAX_NETNAME];
+		const char *plainName = cs_name;
+
+		// drop the color codes in front of the name
+		while (Q_IsColorString(plainName))
+		{
+			plainName += 2;
+		}
+
+		Com_sprintf(teamName, sizeof(teamName), "%s%s", client->sess.sessionTeam == TEAM_AXIS ? "^3" : "^d", plainName);
+
+		if (strcmp(cs_name, teamName))
+		{
+			Q_strncpyz(cs_name, teamName, sizeof(cs_name));
+			Info_SetValueForKey(userinfo, "name", cs_name);
+			trap_SetUserinfo(clientNum, userinfo);
+		}
+	}
+
 	// set name
 	Q_strncpyz(oldname, client->pers.netname, sizeof(oldname));
 	ClientCleanName(cs_name, client->pers.netname, sizeof(client->pers.netname));
 
 	if (client->pers.connected == CON_CONNECTED)
 	{
-		if (strcmp(oldname, client->pers.netname))
+		// a bot which only got its team color is not announced as renamed
+		const char *oldPlain = oldname;
+		const char *newPlain = client->pers.netname;
+
+		if (ent->r.svFlags & SVF_BOT)
+		{
+			while (Q_IsColorString(oldPlain))
+			{
+				oldPlain += 2;
+			}
+			while (Q_IsColorString(newPlain))
+			{
+				newPlain += 2;
+			}
+		}
+
+		if (strcmp(oldPlain, newPlain))
 		{
 			trap_SendServerCommand(-1, va("print \"[lof]" S_COLOR_WHITE "%s" S_COLOR_WHITE " [lon]renamed to[lof] %s\n\"", oldname,
 			                              client->pers.netname));
@@ -2846,6 +2885,14 @@ char *ClientConnect(int clientNum, qboolean firstTime, qboolean isBot)
 		// unlink the entity - just in case they were already connected
 		trap_UnlinkEntity(ent);
 	}
+
+#ifdef FEATURE_OMNIBOT
+	// bots locked with botlock stay locked across map changes and map_restart
+	if (isBot)
+	{
+		G_BotLock_Load(client);
+	}
+#endif
 
 	if (client->sess.tvflags & 2)
 	{

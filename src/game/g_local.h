@@ -1958,6 +1958,17 @@ void G_InitSessionData(gclient_t *client, const char *userinfo);
 void G_InitWorldSession(void);
 void G_WriteSessionData(qboolean restart);
 
+#ifdef FEATURE_OMNIBOT
+void G_BotLock_FixTeamWeapons(gclient_t *client, team_t team);
+void G_BotLock_Save(gclient_t *client);
+void G_BotLock_Load(gclient_t *client);
+qboolean G_BotLock_Remove(const char *guid);
+int G_BotLock_RemoveAll(void);
+
+// etbot/g_etbot_interface.cpp
+void Bot_MakeNameGuid(const char *name, int salt, char *out, size_t outSize);
+#endif
+
 void G_CalcRank(gclient_t *client);
 int G_GetXPPromotionRank(gclient_t *client);
 void G_UpdateXPPromotion(gentity_t *ent);

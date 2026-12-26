@@ -841,21 +841,16 @@ static void WM_DrawClientScore_Player(int x, int y, float scaleX, float scaleY, 
 		x += INFO_LIVES_WIDTH;
 	}
 
-	// allow MV clients see the class of its merged client's on the scoreboard
-	if ((team_t)cg.snap->ps.persistant[PERS_TEAM] == ci->team || cg.snap->ps.persistant[PERS_TEAM] == TEAM_SPECTATOR
-	    || cgs.clientinfo[cg.clientNum].team == TEAM_SPECTATOR || cg.snap->ps.pm_type == PM_INTERMISSION
-	    )
-	{
-		trap_R_SetColor(color);
-		CG_DrawPic(x - 3, y - (rowHeight * 0.75) + 1, rowHeight - 2, rowHeight - 2, cgs.media.skillPics[BG_ClassSkillForClass(ci->cls)]);
+	// show class and rank of all players, including the opposing team
+	trap_R_SetColor(color);
+	CG_DrawPic(x - 3, y - (rowHeight * 0.75) + 1, rowHeight - 2, rowHeight - 2, cgs.media.skillPics[BG_ClassSkillForClass(ci->cls)]);
 
-		if (cgs.clientinfo[ci->clientNum].rank > 0)
-		{
-			CG_DrawPic(x + 13, y - (rowHeight * 0.75) + 1, rowHeight - 2, rowHeight - 2,
-			           rankicons[cgs.clientinfo[ci->clientNum].rank][cgs.clientinfo[ci->clientNum].team == TEAM_AXIS ? 1 : 0][0].shader);
-		}
-		trap_R_SetColor(NULL);
+	if (cgs.clientinfo[ci->clientNum].rank > 0)
+	{
+		CG_DrawPic(x + 13, y - (rowHeight * 0.75) + 1, rowHeight - 2, rowHeight - 2,
+		           rankicons[cgs.clientinfo[ci->clientNum].rank][cgs.clientinfo[ci->clientNum].team == TEAM_AXIS ? 1 : 0][0].shader);
 	}
+	trap_R_SetColor(NULL);
 
 	x += INFO_CLASS_WIDTH;
 
@@ -1184,11 +1179,8 @@ static int WM_TeamScoreboard(int x, int y, team_t team, float fade)
 			tempx += INFO_LIVES_WIDTH;
 		}
 
-		if ((team_t)cg.snap->ps.persistant[PERS_TEAM] == team || cg.snap->ps.persistant[PERS_TEAM] == TEAM_SPECTATOR
-		    || cgs.clientinfo[cg.clientNum].team == TEAM_SPECTATOR || cg.snap->ps.pm_type == PM_INTERMISSION)
-		{
-			CG_Text_Paint_Ext(tempx, y + 13, 0.24f, 0.28f, hcolor, CG_TranslateString("C R"), 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_TEXT);
-		}
+		// class/rank header is shown for both teams
+		CG_Text_Paint_Ext(tempx, y + 13, 0.24f, 0.28f, hcolor, CG_TranslateString("C R"), 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_TEXT);
 		tempx += INFO_CLASS_WIDTH;
 
 		// subtract distance from border

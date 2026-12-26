@@ -1416,6 +1416,12 @@ static void Svcmd_PutClass_f(void)
 	{
 		cl->sess.botLockClass   = qtrue;
 		cl->sess.botLockWeapons = qtrue;
+
+		// a permanently locked bot remembers the new class
+		if (cl->sess.botLockPersist)
+		{
+			G_BotLock_Save(cl);
+		}
 	}
 #endif
 
@@ -1655,6 +1661,12 @@ static void Svcmd_PutWeapon_f(void)
 	if (ent->r.svFlags & SVF_BOT)
 	{
 		cl->sess.botLockWeapons = qtrue;
+
+		// a permanently locked bot remembers the new weapons
+		if (cl->sess.botLockPersist)
+		{
+			G_BotLock_Save(cl);
+		}
 	}
 #endif
 
@@ -1668,8 +1680,10 @@ static void Svcmd_PutWeapon_f(void)
  * Locks the class and the weapons of a bot, so the Omni-bot scripts cannot change them
  * until the lock is removed with <code>botlock \<name|slot|all\> off</code>.
  * The bot keeps the class and weapons that are latched at the moment (use putclass and
- * putweapon to set them, they still work while the bot is locked). The lock is lost when
- * the bot leaves the server (e.g. map change). Without on/off the state is shown.
+ * putweapon to set them, they still work while the bot is locked). The lock is saved per
+ * bot name, so it survives map changes, map_restart and re-adding the bot.
+ * <code>off</code> also works for bots which are not on the server (full name or all).
+ * Without on/off the state is shown.
  */
 static void Svcmd_BotLock_f(void)
 {
@@ -1727,6 +1741,12 @@ static void Svcmd_BotLock_f(void)
 
 	if (!Q_stricmp(name, "all"))
 	{
+		// 'all off' removes the stored locks of the bots which are not on the server too
+		if (setLock == 0)
+		{
+			G_Printf("botlock: removed %i stored lock(s)\n", G_BotLock_RemoveAll());
+		}
+
 		for (i = 0; i < level.maxclients; i++)
 		{
 			ent = &g_entities[i];
@@ -1739,7 +1759,10 @@ static void Svcmd_BotLock_f(void)
 
 		if (matches == 0)
 		{
-			G_Printf("botlock: there are no bots on the server\n");
+			if (setLock != 0)
+			{
+				G_Printf("botlock: there are no bots on the server\n");
+			}
 			return;
 		}
 	}
@@ -1749,6 +1772,20 @@ static void Svcmd_BotLock_f(void)
 
 		if (matches == 0)
 		{
+			// the bot is not on the server, remove its stored lock by name
+			if (setLock == 0)
+			{
+				char guid[MAX_GUID_LENGTH + 1];
+
+				Bot_MakeNameGuid(name, 0, guid, sizeof(guid));
+
+				if (G_BotLock_Remove(guid))
+				{
+					G_Printf("botlock: removed the stored lock of %s^7\n", name);
+					return;
+				}
+			}
+
 			G_Printf("botlock: no player matching '%s' found\n", name);
 			return;
 		}
@@ -1779,6 +1816,7 @@ static void Svcmd_BotLock_f(void)
 			cl->sess.botLockClass   = setLock ? qtrue : qfalse;
 			cl->sess.botLockWeapons = setLock ? qtrue : qfalse;
 			cl->sess.botLockPersist = setLock ? qtrue : qfalse;
+			G_BotLock_Save(cl);
 		}
 
 		if (cl->sess.botLockPersist)
